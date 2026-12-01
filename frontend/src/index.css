@@ -1683,25 +1683,6 @@ body {
 
 
 /* Shared density and wrapping for the signed-in forms and registers. */
-.cash-scroll-toolbar-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.compact-workspace .cash-scroll-toolbar .form-input {
-  width: auto;
-  padding: 4px 6px;
-  font-size: 13px;
-}
-
-.cash-scroll-toolbar select { max-width: min(10.5rem, 100%) !important; }
-.cash-scroll-toolbar input[type="search"] { max-width: 8.125rem; }
-.cash-scroll-toolbar .btn { flex: 0 0 auto; white-space: nowrap; }
-
 @media screen {
   .compact-workspace .main-content,
   .compact-workspace .page-container,

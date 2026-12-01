@@ -221,16 +221,16 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
           </span>
         </div>
 
-        <div className="no-print cash-scroll-toolbar" style={{
-          padding: '8px 12px',
+        <div className="no-print stacked-field-group" style={{
+          padding: '12px 18px',
           background: '#f8fafc',
           borderBottom: '1px solid var(--border-subtle)',
           display: 'flex',
-          gap: 6,
+          gap: 16,
           alignItems: 'center',
           flexWrap: 'wrap'
         }}>
-          <label className="cash-scroll-toolbar-group">
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {lang === 'mr' ? 'खाते' : 'Account'}
             <select className="form-input" value={accountId ?? ''} disabled={savingOpening}
               onChange={event => {
@@ -242,12 +242,12 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
               {accounts.map(account => <option key={account.id} value={account.id}>{account.account_name}</option>)}
             </select>
           </label>
-          <div className="cash-scroll-toolbar-group">
+          <div className="stacked-field-group" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Calendar size={15} color="var(--blue-600)" />
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>{lang === 'mr' ? 'कालावधी:' : 'Period:'}</span>
-            <input type="date" className="form-input" aria-label={lang === 'mr' ? 'सुरुवातीची तारीख' : 'From date'} value={startDateFilter} onChange={e => setStartDateFilter(e.target.value)} />
-            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{lang === 'mr' ? 'ते' : 'to'}</span>
-            <input type="date" className="form-input" aria-label={lang === 'mr' ? 'शेवटची तारीख' : 'To date'} value={endDateFilter} onChange={e => setEndDateFilter(e.target.value)} />
+            <input type="date" className="form-input" style={{ width: 140, padding: '4px 8px', fontSize: 13 }} value={startDateFilter} onChange={e => setStartDateFilter(e.target.value)} />
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>to</span>
+            <input type="date" className="form-input" style={{ width: 140, padding: '4px 8px', fontSize: 13 }} value={endDateFilter} onChange={e => setEndDateFilter(e.target.value)} />
           </div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={showToday}>
             {lang === 'mr' ? 'आज' : 'Today'}
@@ -259,9 +259,9 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
           }}>
             {lang === 'mr' ? 'सुरुवातीची शिल्लक संपादित करा' : 'Edit Starting Balance'}
           </button>
-          <div className="cash-scroll-toolbar-group">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Search size={14} color="var(--text-secondary)" />
-            <input type="search" className="form-input" aria-label={lang === 'mr' ? 'तपशील शोधा' : 'Search particulars'} placeholder={lang === 'mr' ? 'शोधा (तपशील)...' : 'Search particulars...'} value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
+            <input type="text" className="form-input" style={{ width: 220, padding: '4px 8px', fontSize: 13 }} placeholder={lang === 'mr' ? 'शोधा (तपशील)...' : 'Search particulars...'} value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
           </div>
         </div>
 
@@ -274,11 +274,9 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
               <input type="number" step="0.01" className="form-input" value={openingAmount}
                 onChange={event => setOpeningAmount(event.target.value)} required />
             </label>
-            <div className="cash-scroll-toolbar-group">
-              <button className="btn btn-primary btn-sm" type="submit" disabled={savingOpening}>{lang === 'mr' ? 'जतन करा' : 'Save Balance'}</button>
-              <button className="btn btn-secondary btn-sm" type="button" disabled={savingOpening}
-                onClick={() => setEditingOpening(false)}>{lang === 'mr' ? 'रद्द करा' : 'Cancel'}</button>
-            </div>
+            <button className="btn btn-primary btn-sm" type="submit" disabled={savingOpening}>{lang === 'mr' ? 'जतन करा' : 'Save Balance'}</button>
+            <button className="btn btn-secondary btn-sm" type="button" disabled={savingOpening}
+              onClick={() => setEditingOpening(false)}>{lang === 'mr' ? 'रद्द करा' : 'Cancel'}</button>
           </form>
         )}
 
