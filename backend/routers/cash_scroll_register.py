@@ -56,22 +56,20 @@ def get_register(start_date: date, end_date: date, account_id: int | None = None
         RentBill.date == CashScrollBookEntry.date,
         CashScrollBookEntry.from_received_paid.startswith("Rent Bill:"),
     ).correlate(Transaction, CashScrollBookEntry)
-    transaction_id = (
+    linked_transactions = (
         select(Transaction.id)
         .where(
             Transaction.status == "POSTED",
             Transaction.date == CashScrollBookEntry.date,
-            or_(Transaction.cash_memo_no == CashScrollBookEntry.voucher_no, rent_reference),
         )
-        .order_by((Transaction.cash_memo_no == CashScrollBookEntry.voucher_no).desc(), Transaction.id.desc())
-        .limit(1)
         .correlate(CashScrollBookEntry)
-        .scalar_subquery()
     )
+    direct_id = linked_transactions.where(Transaction.cash_memo_no == CashScrollBookEntry.voucher_no).scalar_subquery()
+    rent_id = linked_transactions.where(rent_reference).order_by(Transaction.id.desc()).limit(1).scalar_subquery()
     entries = db.query(CashScrollBookEntry).filter(
         or_(CashScrollBookEntry.received_amount != ZERO, CashScrollBookEntry.paid_amount != ZERO)
     )
-    matched_entries = entries.outerjoin(Transaction, Transaction.id == transaction_id)
+    matched_entries = entries.outerjoin(Transaction, Transaction.id == func.coalesce(direct_id, rent_id))
     if account:
         matched_entries = matched_entries.join(TransactionTypeMaster, Transaction.transaction_type_id == TransactionTypeMaster.id).filter(
             func.lower(TransactionTypeMaster.ledger_account) == account.account_name.lower()
