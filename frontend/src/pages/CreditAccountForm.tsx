@@ -869,7 +869,7 @@ loadDraftIntoForm(t);
   };
 
   // ─────────────────────────────────────────────────────────────────────────
-  const colGrid = '1fr 140px 100px 40px';
+  const colGrid = 'minmax(0, 1fr) minmax(0, 6.5rem) minmax(0, 4rem) 2rem';
 
   const AttachmentPicker = () => (
     <div className="form-group" style={{ gridColumn: '1 / -1' }}>
@@ -962,7 +962,7 @@ loadDraftIntoForm(t);
         onToggleMobileMenu={onToggleMobileMenu}
       />
 
-      <div className="page-content">
+      <div className="page-content credit-entry-page">
 
         {/* ── 2026 Test Dataset Toolbar ── */}
         <div className="no-print" style={{
@@ -1161,19 +1161,13 @@ loadDraftIntoForm(t);
           </div>
 
           <div className="card-body">
-            <form onSubmit={(e) => { e.preventDefault(); handleSave(false); }} id="credit-form">
+            <form onSubmit={(e) => { e.preventDefault(); handleSave(false); }} id="credit-form" className="credit-entry-form">
               
               {/* ═══════════════════════════════════════════════════════════════ */}
               {/* MODE 1: VERTICAL STACK VIEW (BALANCED 2-COLUMN ALIGNMENT)     */}
               {/* ═══════════════════════════════════════════════════════════════ */}
               {viewMode === 'vertical' && (
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-                  gap: '20px 28px',
-                  marginBottom: 20,
-                  width: '100%',
-                }}>
+                <div className="credit-entry-fields credit-entry-standard">
 
                   {/* ── Left Column: Date, Customer ID, Customer Name ── */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -1431,8 +1425,8 @@ loadDraftIntoForm(t);
                       </div>
                       <span style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 6, display: 'block' }}>
                         {lang === 'mr'
-                          ? 'रोख नोंदी रोख स्क्रोल पुस्तकात स्वयंचलित नोंदवल्या जातात; चेक नोंदी चेक रकान्यात जातात.'
-                          : 'CASH entries auto-post to the Cash Scroll Book; CHEQUE entries post to its Cheque column.'}
+                          ? 'रोख नोंदी रोख स्क्रोल पुस्तकात स्वयंचलित नोंदवल्या जातात.'
+                          : 'Cash entries auto-post to the Cash Scroll Book.'}
                       </span>
                     </div>
                   </div>
@@ -1455,59 +1449,31 @@ loadDraftIntoForm(t);
               {/* MODE 2: EXCEL SPREADSHEET GRID VIEW                           */}
               {/* ═══════════════════════════════════════════════════════════════ */}
               {viewMode === 'excel' && (
-                <div className="excel-form-container" style={{ marginBottom: 20, width: '100%' }}>
-                  <div className="excel-toolbar">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <Table size={16} color="#059669" />
-                      <span style={{ fontWeight: 800, color: '#0f172a', letterSpacing: '0.02em' }}>
-                        {lang === 'mr' ? 'व्यवहार तपशील नोंदवही (एक्सेल ग्रिड)' : 'TRANSACTION_HEADER_ENTRY_SHEET (Excel Grid)'}
-                      </span>
-                      <span style={{ fontSize: 10, background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', padding: '1px 8px', borderRadius: 10, fontWeight: 700 }}>
-                        {lang === 'mr' ? '७ रकाने' : '7 Header Rows'}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 11, color: '#64748b' }}>
-                      {lang === 'mr' ? 'सर्व रकाने एकाखाली एक ओळीत मांडलेले आहेत' : 'All fields aligned vertically row-by-row'}
-                    </div>
-                  </div>
-
-                  <div className="excel-form-table-wrapper">
-                    <table className="excel-form-table">
-                      <thead>
-                        <tr>
-                          <th style={{ width: 44, textAlign: 'center' }}>#</th>
-                          <th style={{ width: 250 }}>{lang === 'mr' ? 'तपशील / रकाना' : 'Field / Description'}</th>
-                          <th>{lang === 'mr' ? 'माहिती नोंद / मूल्य' : 'Data Entry / Input Value'}</th>
-                          <th style={{ width: 280 }}>{lang === 'mr' ? 'पडताळणी आणि साधने' : 'Validation & Info'}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
+                <div className="credit-entry-fields credit-entry-grid">
                         {/* Row 1: Date */}
-                        <tr>
-                          <td className="excel-row-idx">1</td>
-                          <td className="excel-col-label">
+                        <div className="credit-entry-field">
+                          <div className="credit-entry-label">
                             <span>{t('lbl_date')}</span>
                             <span className="required" style={{ color: '#dc2626', fontWeight: 800 }}>*</span>
-                          </td>
-                          <td className="excel-col-input">
+                          </div>
+                          <div className="credit-entry-input">
                             <input id="txn-date-excel" type="date" className="form-input"
                               value={form.date} onChange={handleChange('date')} required style={{ maxWidth: 240, height: 38 }} />
-                          </td>
-                          <td className="excel-col-tools">
+                          </div>
+                          <div className="credit-entry-tools">
                             <span style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>{form.date}</span>
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
 
                         {/* Row 2: Customer ID */}
-                        <tr>
-                          <td className="excel-row-idx">2</td>
-                          <td className="excel-col-label">
+                        <div className="credit-entry-field">
+                          <div className="credit-entry-label">
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                               <Hash size={14} color="var(--blue-700)" />
                               <span>{lang === 'mr' ? '१०-अंकी ग्राहक आयडी / खाते क्र. (पर्यायी)' : '10-Digit Customer ID / Account No. (Optional)'}</span>
                             </div>
-                          </td>
-                          <td className="excel-col-input">
+                          </div>
+                          <div className="credit-entry-input">
                             <input
                               id="customer-id-excel"
                               type="text"
@@ -1532,39 +1498,35 @@ loadDraftIntoForm(t);
                               }}
                               style={{ maxWidth: 280, height: 38 }}
                             />
-                          </td>
-                          <td className="excel-col-tools">
+                          </div>
+                          <div className="credit-entry-tools">
                             <span style={{ fontSize: 11, color: form.customer_id && form.customer_id.length === 10 ? '#15803d' : form.customer_id ? '#dc2626' : '#64748b', fontWeight: 700 }}>
                               {form.customer_id ? `${form.customer_id.length}/10 digits` : 'Optional'}
                             </span>
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
 
                         {/* Row 3: Accountant */}
-                        <tr>
-                          <td className="excel-row-idx">3</td>
-                          <td className="excel-col-label">
+                        <div className="credit-entry-field">
+                          <div className="credit-entry-label">
                             <span>{lang === 'mr' ? 'नोंद करणारा वापरकर्ता' : 'Created By'}</span>
-                          </td>
-                          <td className="excel-col-input">
+                          </div>
+                          <div className="credit-entry-input">
                             <input id="created-by-excel" type="text" className="form-input"
                               aria-label={lang === 'mr' ? 'नोंद करणारा वापरकर्ता' : 'Created By'}
                               value={createdBy} readOnly style={{ maxWidth: 360, height: 38 }} />
-                          </td>
-                          <td className="excel-col-tools">
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
 
                         {/* Row 4: Customer Name */}
-                        <tr>
-                          <td className="excel-row-idx">4</td>
-                          <td className="excel-col-label">
+                        <div className="credit-entry-field">
+                          <div className="credit-entry-label">
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                               <UserIcon size={14} color="var(--blue-700)" />
                               <span>{lang === 'mr' ? 'संबोधन / नाव (पर्यायी)' : 'Mr. / Mrs. Name (Optional)'}</span>
                             </div>
-                          </td>
-                          <td className="excel-col-input">
+                          </div>
+                          <div className="credit-entry-input">
                             <div style={{ display: 'flex', gap: 8, maxWidth: 460 }}>
                               <select id="salutation-excel" className="form-select"
                                 style={{ width: 110, flexShrink: 0, height: 38 }}
@@ -1580,22 +1542,21 @@ loadDraftIntoForm(t);
                                 placeholder={lang === 'mr' ? 'खातेधारकाचे पूर्ण नाव' : 'Full name of account holder'}
                                 value={form.customer_name} onChange={handleChange('customer_name')} style={{ flex: 1, height: 38 }} />
                             </div>
-                          </td>
-                          <td className="excel-col-tools">
+                          </div>
+                          <div className="credit-entry-tools">
                             <span style={{ fontSize: 11, color: form.customer_name ? '#15803d' : '#dc2626', fontWeight: 700 }}>
                               {form.customer_name ? '✓ ' + form.salutation + ' ' + form.customer_name : '* Required'}
                             </span>
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
 
                         {/* Row 5: Entry Nature */}
-                        <tr>
-                          <td className="excel-row-idx">5</td>
-                          <td className="excel-col-label">
+                        <div className="credit-entry-field">
+                          <div className="credit-entry-label">
                             <span>{lang === 'mr' ? 'व्यवहाराचे स्वरूप' : 'Transaction Nature'}</span>
                             <span className="required" style={{ color: '#dc2626', fontWeight: 800 }}>*</span>
-                          </td>
-                          <td className="excel-col-input" colSpan={2}>
+                          </div>
+                          <div className="credit-entry-input">
                             <div className="nature-pill-container" style={{ width: 'fit-content' }}>
                               <button
                                 type="button"
@@ -1611,7 +1572,7 @@ loadDraftIntoForm(t);
                                   }));
                                 }}
                               >
-                                {lang === 'mr' ? '१. जमा नोंद (आवक → जमा वही)' : 'CREDIT ENTRY (Receipt Inflow → Credit Book)'}
+                                {lang === 'mr' ? 'जमा (पावती)' : 'Credit (Receipt)'}
                               </button>
                               <button
                                 type="button"
@@ -1627,19 +1588,18 @@ loadDraftIntoForm(t);
                                   }));
                                 }}
                               >
-                                {lang === 'mr' ? '२. नावे नोंद (जावक → नावे वही)' : 'DEBIT ENTRY (Payment Outflow → Debit Book)'}
+                                {lang === 'mr' ? 'नावे (खर्च)' : 'Debit (Payment)'}
                               </button>
                             </div>
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
 
                         {/* Row 5b: Payment Mode */}
-                        <tr>
-                          <td className="excel-row-idx">5b</td>
-                          <td className="excel-col-label">
+                        <div className="credit-entry-field">
+                          <div className="credit-entry-label">
                             <span>{lang === 'mr' ? 'पेमेंट माध्यम (रोख / चेक)' : 'Payment Mode (Cash / Cheque)'}</span>
-                          </td>
-                          <td className="excel-col-input" colSpan={2}>
+                          </div>
+                          <div className="credit-entry-input">
                             <div className="nature-pill-container" style={{ width: 'fit-content' }}>
                               <button
                                 type="button"
@@ -1656,17 +1616,16 @@ loadDraftIntoForm(t);
                                 {lang === 'mr' ? 'चेक (Cheque)' : 'CHEQUE'}
                               </button>
                             </div>
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
 
                         {/* Row 6: Transaction Type / Head */}
-                        <tr>
-                          <td className="excel-row-idx">6</td>
-                          <td className="excel-col-label">
+                        <div className="credit-entry-field">
+                          <div className="credit-entry-label">
                             <span>{lang === 'mr' ? `${form.entry_nature === 'CREDIT' ? 'जमा' : 'नावे'} खाते नाव (Head)` : `${form.entry_nature} Account Head`}</span>
                             <span className="required" style={{ color: '#dc2626', fontWeight: 800 }}>*</span>
-                          </td>
-                          <td className="excel-col-input" colSpan={2}>
+                          </div>
+                          <div className="credit-entry-input">
                             <SearchableCombobox
                               value={form.transaction_type_id ? (txnTypes.find(t => String(t.id) === form.transaction_type_id)?.name || form.transaction_type_id) : ''}
                               onChange={val => {
@@ -1727,16 +1686,15 @@ loadDraftIntoForm(t);
                               }
                               return null;
                             })()}
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
 
                         {/* Row 7: Bill / Voucher number (depends on entry nature) */}
-                        <tr>
-                          <td className="excel-row-idx">7</td>
-                          <td className="excel-col-label">
+                        <div className="credit-entry-field">
+                          <div className="credit-entry-label">
                             <span>{form.entry_nature === 'CREDIT' ? 'Bill Number (B.No.)' : 'Voucher Number (V.No.)'}</span>
-                          </td>
-                          <td className="excel-col-input" colSpan={2}>
+                          </div>
+                          <div className="credit-entry-input">
                             <div style={{ display: 'flex', gap: 8 }}>
                               <input
                                 id="entry-reference-excel"
@@ -1751,41 +1709,35 @@ loadDraftIntoForm(t);
                                 Generate
                               </button>
                             </div>
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
 
                         {/* Row 8: Remarks */}
-                        <tr>
-                          <td className="excel-row-idx">8</td>
-                          <td className="excel-col-label">
+                        <div className="credit-entry-field">
+                          <div className="credit-entry-label">
                             <span>{lang === 'mr' ? 'शेरा' : 'Remarks'}</span>
-                          </td>
-                          <td className="excel-col-input" colSpan={2}>
+                          </div>
+                          <div className="credit-entry-input">
                             <input id="remarks-excel" type="text" className="form-input"
                               placeholder={lang === 'mr' ? 'पर्यायी शेरा' : 'Optional remarks'}
                               value={form.remarks} onChange={handleChange('remarks')} style={{ width: '100%', height: 38 }} />
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
 
                         {/* Row 9: Attachments (for both CREDIT & DEBIT entries) */}
-                        <tr>
-                          <td className="excel-row-idx">9</td>
-                          <td className="excel-col-label">
+                        <div className="credit-entry-field">
+                          <div className="credit-entry-label">
                             <span>{lang === 'mr' ? 'सोबतचे दस्तऐवज' : 'Attachments'}</span>
-                          </td>
-                          <td className="excel-col-input" colSpan={2}>
+                          </div>
+                          <div className="credit-entry-input">
                             <AttachmentPicker />
-                          </td>
-                        </tr>
-
-                      </tbody>
-                    </table>
-                  </div>
+                          </div>
+                        </div>
                 </div>
               )}
 
               {/* ── 2. Particulars Grid ── */}
-              <div style={{ marginTop: 24, width: '100%' }}>
+              <div className="credit-entry-particulars">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                   <label className="form-label" style={{ margin: 0 }}>
                     {lang === 'mr' ? 'तपशील' : 'Particulars'} <span className="required">*</span>
@@ -1851,122 +1803,40 @@ loadDraftIntoForm(t);
                     </div>
                   ))}
 
-                  {/* ── 3. Particulars Total ── */}
-                  <div style={{
-                    display: 'grid', gridTemplateColumns: colGrid,
-                    background: '#f8fafc',
-                    borderTop: '2px solid #bfdbfe',
-                    padding: '9px 12px', alignItems: 'center',
-                  }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.06em' }}>
-                      {lang === 'mr' ? `उप-एकूण (${rows.length} बाबी)` : `SUB-TOTAL (${rows.length} item${rows.length !== 1 ? 's' : ''})`}
-                    </span>
-                    <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 15, color: 'var(--blue-700)', textAlign: 'right', paddingRight: 10 }}>
-                      {Math.floor(particularsTotal).toLocaleString('en-IN')}
-                    </span>
-                    <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 15, color: 'var(--blue-700)', textAlign: 'right', paddingRight: 10 }}>
-                      {String(Math.round((particularsTotal - Math.floor(particularsTotal)) * 100)).padStart(2, '0')}
-                    </span>
-                    <span />
-                  </div>
+                </div>
+              </div>
 
-                  {/* ── 4. CGST row ── */}
-                  <div style={{
-                    display: 'grid', gridTemplateColumns: colGrid,
-                    borderTop: '1px solid var(--border-subtle)',
-                    alignItems: 'center',
-                    background: '#fffbeb',
-                  }}>
-                    <div style={{ padding: '6px 8px 6px 12px', borderRight: '1px solid var(--border-subtle)' }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: '#b45309' }}>{lang === 'mr' ? 'केंद्रीय GST %' : 'CGST %'}</span>
-                    </div>
-                    <div style={{ padding: '6px', borderRight: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <input id="cgst-pct" type="number" min="0" max="50" step="0.5"
-                        className="form-input" style={{ ...gridInput, textAlign: 'right', flex: 1 }}
-                        placeholder="2.5" value={form.cgst_pct}
-                        onChange={handleChange('cgst_pct')} />
-                      <span style={{ fontSize: 12, color: '#b45309', fontWeight: 700 }}>%</span>
-                    </div>
-                    <div style={{ padding: '6px 10px', borderRight: '1px solid var(--border-subtle)', textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: '#92400e' }}>
-                      {cgstAmt > 0 ? `₹ ${cgstAmt.toFixed(2)}` : '—'}
-                    </div>
-                    <span />
-                  </div>
+              <div className="credit-entry-summary">
+                <div className="credit-entry-words">
+                  <div className="form-label">{lang === 'mr' ? 'रक्कम (अक्षरी)' : 'Amount in words'}</div>
+                  <div id="amount-in-words">{grandTotal > 0 ? amountInWords : '—'}</div>
+                </div>
 
-                  {/* ── 5. SGST row ── */}
-                  <div style={{
-                    display: 'grid', gridTemplateColumns: colGrid,
-                    borderTop: '1px solid var(--border-subtle)',
-                    alignItems: 'center',
-                    background: '#fffbeb',
-                  }}>
-                    <div style={{ padding: '6px 8px 6px 12px', borderRight: '1px solid var(--border-subtle)' }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: '#b45309' }}>{lang === 'mr' ? 'राज्य GST %' : 'SGST %'}</span>
-                    </div>
-                    <div style={{ padding: '6px', borderRight: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <input id="sgst-pct" type="number" min="0" max="50" step="0.5"
-                        className="form-input" style={{ ...gridInput, textAlign: 'right', flex: 1 }}
-                        placeholder="2.5" value={form.sgst_pct}
-                        onChange={handleChange('sgst_pct')} />
-                      <span style={{ fontSize: 12, color: '#b45309', fontWeight: 700 }}>%</span>
-                    </div>
-                    <div style={{ padding: '6px 10px', borderRight: '1px solid var(--border-subtle)', textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: '#92400e' }}>
-                      {sgstAmt > 0 ? `₹ ${sgstAmt.toFixed(2)}` : '—'}
-                    </div>
-                    <span />
+                <div className="credit-entry-totals">
+                  <div className="credit-entry-total-line">
+                    <span>{lang === 'mr' ? 'उप-एकूण' : 'Subtotal'}</span>
+                    <span>₹ {particularsTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
-
-                  {/* Grand Total row */}
-                  <div style={{
-                    display: 'grid', gridTemplateColumns: colGrid,
-                    background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-                    borderTop: '2px solid #93c5fd',
-                    padding: '10px 12px', alignItems: 'center',
-                  }}>
-                    <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-                      {lang === 'mr' ? 'एकूण बेरीज' : 'Grand Total'}
-                    </span>
-                    <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: 17, color: 'var(--blue-700)', textAlign: 'right', paddingRight: 10 }}>
-                      {grandRs.toLocaleString('en-IN')}
-                    </span>
-                    <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: 17, color: 'var(--blue-700)', textAlign: 'right', paddingRight: 10 }}>
-                      {String(grandPs).padStart(2, '0')}
-                    </span>
-                    <span />
+                  <div className="credit-entry-total-line">
+                    <label htmlFor="cgst-pct">CGST %</label>
+                    <input id="cgst-pct" type="number" min="0" max="50" step="0.5" className="form-input"
+                      value={form.cgst_pct} onChange={handleChange('cgst_pct')} />
+                    <span>₹ {cgstAmt.toFixed(2)}</span>
+                  </div>
+                  <div className="credit-entry-total-line">
+                    <label htmlFor="sgst-pct">SGST %</label>
+                    <input id="sgst-pct" type="number" min="0" max="50" step="0.5" className="form-input"
+                      value={form.sgst_pct} onChange={handleChange('sgst_pct')} />
+                    <span>₹ {sgstAmt.toFixed(2)}</span>
+                  </div>
+                  <div className="credit-entry-total-line credit-entry-grand-total">
+                    <strong>{lang === 'mr' ? 'एकूण बेरीज' : 'Grand Total'}</strong>
+                    <strong>₹ {grandRs.toLocaleString('en-IN')}.{String(grandPs).padStart(2, '0')}</strong>
                   </div>
                 </div>
               </div>
 
-              {/* ── 5. Received Amount in Words (auto) ── */}
-              <div style={{ marginTop: 16, width: '100%' }}>
-                <label className="form-label">{lang === 'mr' ? 'रक्कम (अक्षरी)' : 'Received Amount (in Words)'}</label>
-                <div style={{
-                  padding: '12px 16px',
-                  background: 'linear-gradient(135deg, #eff6ff 0%, #f0f9ff 100%)',
-                  border: '1px solid #bfdbfe',
-                  borderRadius: 'var(--radius-md)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  minHeight: 46,
-                }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--blue-800)', whiteSpace: 'nowrap', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    {lang === 'mr' ? '₹ अक्षरी:' : '₹ IN WORDS:'}
-                  </span>
-                  <span id="amount-in-words" style={{
-                    fontSize: 14,
-                    fontWeight: 600,
-                    color: grandTotal > 0 ? 'var(--text-primary)' : 'var(--text-muted)',
-                    fontStyle: grandTotal > 0 ? 'normal' : 'italic',
-                    flex: 1,
-                  }}>
-                    {grandTotal > 0 ? amountInWords : (lang === 'mr' ? 'अक्षरी गणनेसाठी तपशील व रक्कम टाका…' : 'Enter particulars to auto-calculate…')}
-                  </span>
-                </div>
-              </div>
-
-              {/* ── Bill Footer ── */}
-              <div className="bill-footer" style={{ marginTop: 24, width: '100%' }}>
+              <div className="credit-entry-print-signatures">
                 <div className="signature-block">
                   <div className="signature-line" />
                   <div className="signature-label">{lang === 'mr' ? 'खातेधारकाची स्वाक्षरी' : 'Signature of Account Holder'}</div>
@@ -1975,16 +1845,10 @@ loadDraftIntoForm(t);
                   <div className="signature-line" />
                   <div className="signature-label">{lang === 'mr' ? 'लेखापाल' : 'Accountant'}</div>
                 </div>
-                <div className="total-amount-box">
-                  <div className="label">{lang === 'mr' ? 'एकूण रक्कम' : 'TOTAL AMOUNT'}</div>
-                  <div className="value">
-                    ₹ {grandRs.toLocaleString('en-IN')}.{String(grandPs).padStart(2, '0')}
-                  </div>
-                </div>
               </div>
 
               {/* ── Action Buttons ── */}
-              <div style={{ display: 'flex', gap: 12, marginTop: 28, justifyContent: 'flex-start', flexWrap: 'wrap', alignItems: 'center', width: '100%' }} className="no-print">
+              <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-start', flexWrap: 'wrap', alignItems: 'center', width: '100%' }} className="no-print">
                 <button type="button" className="btn btn-secondary" onClick={() => handleReset(true)} id="reset-btn">
                   <RotateCcw size={15} /> {lang === 'mr' ? 'रीसेट' : 'Reset'}
                 </button>

@@ -1490,6 +1490,134 @@ body {
   background-color: #fafbfc;
 }
 
+.credit-entry-page {
+  padding-inline: clamp(12px, 2vw, 24px);
+}
+
+.credit-entry-form {
+  min-width: 0;
+}
+
+.credit-entry-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 10px 14px;
+  max-width: 1120px;
+  align-items: start;
+}
+
+.credit-entry-standard {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.credit-entry-standard > div {
+  min-width: 0;
+  gap: 8px !important;
+}
+
+.credit-entry-field,
+.credit-entry-input,
+.credit-entry-form .form-input,
+.credit-entry-form .form-select {
+  min-width: 0;
+  max-width: 100% !important;
+}
+
+.credit-entry-label,
+.credit-entry-form .form-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.credit-entry-form .form-group {
+  margin-bottom: 0;
+}
+
+.credit-entry-tools {
+  margin-top: 3px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.credit-entry-form .nature-pill-container,
+.credit-entry-form .nature-pill-container + div,
+.credit-entry-input > div {
+  max-width: 100%;
+}
+
+.credit-entry-form .nature-pill-container {
+  flex-wrap: wrap;
+}
+
+.credit-entry-form .nature-pill-btn {
+  white-space: normal;
+  padding: 6px 9px;
+}
+
+.credit-entry-particulars {
+  margin-top: 14px;
+}
+
+.credit-entry-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 330px);
+  gap: 10px 16px;
+  margin-top: 10px;
+  align-items: start;
+}
+
+.credit-entry-words,
+.credit-entry-totals {
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: #f8fafc;
+}
+
+.credit-entry-total-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 3px 0;
+}
+
+.credit-entry-total-line > :last-child {
+  margin-left: auto;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.credit-entry-total-line .form-input {
+  width: 66px;
+  padding: 4px 6px;
+}
+
+.credit-entry-grand-total {
+  border-top: 1px solid var(--border-subtle);
+  color: var(--blue-700);
+}
+
+.credit-entry-print-signatures {
+  display: none;
+}
+
+@media print {
+  .credit-entry-print-signatures {
+    display: flex;
+    gap: 20px;
+    margin-top: 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .credit-entry-standard,
+  .credit-entry-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Compact workspace for 12–14 inch displays: keep form fields in view instead
    of reserving a wide validation column that forces horizontal scrolling. */
 @media (max-width: 1280px) {
