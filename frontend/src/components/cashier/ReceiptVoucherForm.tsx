@@ -968,7 +968,7 @@ const ReceiptVoucherForm: React.FC<ReceiptVoucherFormProps> = ({ user }) => {
         return (
           <div style={{ marginTop: 32 }}>
             {/* Filter Bar with clean alignment */}
-            <div className="no-print stacked-field-group" style={{
+            <div className="no-print" style={{
               background: '#f8fafc',
               border: '1px solid #cbd5e1',
               borderRadius: 8,
@@ -979,7 +979,7 @@ const ReceiptVoucherForm: React.FC<ReceiptVoucherFormProps> = ({ user }) => {
               alignItems: 'center',
               flexWrap: 'wrap'
             }}>
-              <div className="stacked-field-group" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Calendar size={15} color="var(--blue-600)" />
                 <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>{lang === 'mr' ? 'कालावधी:' : 'Period:'}</span>
                 <input type="date" className="form-input" style={{ width: 140, height: 34, fontSize: 12 }} value={startDateFilter} onChange={e => setStartDateFilter(e.target.value)} />

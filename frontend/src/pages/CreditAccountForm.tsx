@@ -869,6 +869,8 @@ loadDraftIntoForm(t);
   };
 
   // ─────────────────────────────────────────────────────────────────────────
+  const colGrid = 'minmax(0, 1fr) minmax(0, 6.5rem) minmax(0, 4rem) 2rem';
+
   const AttachmentPicker = () => (
     <div className="form-group" style={{ gridColumn: '1 / -1' }}>
       <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -937,6 +939,13 @@ loadDraftIntoForm(t);
           : 'Attach bill / voucher / receipt scans (multiple files allowed).'}
       </span>
     </div>
+  );
+
+  const ColHeader = ({ label, align = 'left' }: { label: string; align?: 'left' | 'right' | 'center' }) => (
+    <span style={{
+      fontSize: 10, fontWeight: 700, letterSpacing: '0.07em',
+      textTransform: 'uppercase', color: 'var(--blue-700)', textAlign: align,
+    }}>{label}</span>
   );
 
   return (
@@ -1237,7 +1246,7 @@ loadDraftIntoForm(t);
                     {/* 3. Customer Name */}
                     <div className="form-group">
                       <label className="form-label">{lang === 'mr' ? 'संबोधन / नाव (पर्यायी)' : 'Mr. / Mrs. Name (Optional)'}</label>
-                      <div className="stacked-field-group" style={{ display: 'flex', gap: 8, width: '100%' }}>
+                      <div style={{ display: 'flex', gap: 8, width: '100%' }}>
                         <select id="salutation" className="form-select"
                           style={{ width: 110, flexShrink: 0 }}
                           value={form.salutation} onChange={handleChange('salutation')}>
@@ -1518,7 +1527,7 @@ loadDraftIntoForm(t);
                             </div>
                           </div>
                           <div className="credit-entry-input">
-                            <div className="stacked-field-group" style={{ display: 'flex', gap: 8, maxWidth: 460 }}>
+                            <div style={{ display: 'flex', gap: 8, maxWidth: 460 }}>
                               <select id="salutation-excel" className="form-select"
                                 style={{ width: 110, flexShrink: 0, height: 38 }}
                                 value={form.salutation} onChange={handleChange('salutation')}>
@@ -1740,30 +1749,39 @@ loadDraftIntoForm(t);
                 </div>
 
                 <div style={{ border: '1px solid var(--border-muted)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+                  {/* Header */}
+                  <div style={{
+                    display: 'grid', gridTemplateColumns: colGrid,
+                    background: 'linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%)',
+                    padding: '8px 12px', borderBottom: '1px solid var(--border-muted)',
+                  }}>
+                    <ColHeader label={lang === 'mr' ? 'तपशील / वस्तूचे वर्णन' : 'Particular / Item Description'} />
+                    <ColHeader label={lang === 'mr' ? 'रु.' : 'Rs.'} align="right" />
+                    <ColHeader label={lang === 'mr' ? 'पै.' : 'Ps.'} align="right" />
+                    <span />
+                  </div>
+
                   {/* Item rows */}
                   {rows.map((row, idx) => (
-                    <div className="stacked-field-group" key={row.id} style={{
-                      display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)',
+                    <div key={row.id} style={{
+                      display: 'grid', gridTemplateColumns: colGrid,
                       borderBottom: idx < rows.length - 1 ? '1px solid var(--border-subtle)' : 'none',
                       alignItems: 'center',
                       background: idx % 2 === 0 ? '#ffffff' : '#f8fafc',
                     }}>
                       <div style={{ padding: '6px 8px 6px 12px', borderRight: '1px solid var(--border-subtle)' }}>
-                        <label className="form-label" htmlFor={`pdesc-${idx}`}>{lang === 'mr' ? 'वस्तूचे वर्णन' : 'Item description'}</label>
                         <input id={`pdesc-${idx}`} type="text" className="form-input" style={gridInput}
                           placeholder={lang === 'mr' ? `बाब ${idx + 1} विवरण` : `Item ${idx + 1} description`}
                           value={row.description}
                           onChange={e => updateRow(row.id, 'description', e.target.value)} />
                       </div>
                       <div style={{ padding: '6px', borderRight: '1px solid var(--border-subtle)' }}>
-                        <label className="form-label" htmlFor={`prs-${idx}`}>{lang === 'mr' ? 'रुपये' : 'Rupees'}</label>
                         <input id={`prs-${idx}`} type="number" min="0" step="any"
                           className="form-input" style={{ ...gridInput, textAlign: 'right' }}
                           placeholder="0" value={row.amount_rs}
                           onChange={e => updateRow(row.id, 'amount_rs', e.target.value)} />
                       </div>
                       <div style={{ padding: '6px', borderRight: '1px solid var(--border-subtle)' }}>
-                        <label className="form-label" htmlFor={`pps-${idx}`}>{lang === 'mr' ? 'पैसे' : 'Paise'}</label>
                         <input id={`pps-${idx}`} type="number" min="0" max="99" step="any"
                           className="form-input" style={{ ...gridInput, textAlign: 'right' }}
                           placeholder="00" value={row.amount_ps}

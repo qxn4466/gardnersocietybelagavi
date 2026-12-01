@@ -691,7 +691,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                           <span className="required" style={{ color: '#dc2626', fontWeight: 800 }}>*</span>
                         </td>
                         <td className="excel-col-input">
-                          <div className="stacked-field-group" style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+                          <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>Qty</span>
                               <input
@@ -732,7 +732,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                           <span>{lang === 'mr' ? 'करपूर्व रक्कम व जीएसटी दर' : 'Base Amount & GST Rates'}</span>
                         </td>
                         <td className="excel-col-input">
-                          <div className="stacked-field-group" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
                             <div>
                               <span style={{ fontSize: 11, color: '#64748b', display: 'block' }}>{lang === 'mr' ? 'मूळ रक्कम ₹' : 'Base Amount ₹'}</span>
                               <span style={{ fontSize: 14, fontWeight: 700, color: '#334155' }}>₹{safeNum(row.amount).toFixed(2)}</span>
@@ -1015,7 +1015,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
           </div>
 
           <div className="table-responsive" style={{ overflowX: 'auto' }}>
-            <table className="table stacked-field-table" style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+            <table className="table" style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: '#ffedd5', borderBottom: '2px solid #fdba74' }}>
                   <th style={{ width: 28, padding: '6px 4px', textAlign: 'center' }}>#</th>
@@ -1032,8 +1032,8 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
               <tbody>
                 {items.map((row, idx) => (
                   <tr key={row.id} style={{ background: '#fff', borderBottom: '1px solid #fed7aa' }}>
-                    <td data-field-label={"#"} style={{ padding: '6px 4px', textAlign: 'center' }}>{idx + 1}</td>
-                    <td data-field-label={lang === 'mr' ? 'तपशील / उत्पादन' : 'Particulars / Product'} style={{ padding: '6px 4px', minWidth: 160 }}>
+                    <td style={{ padding: '6px 4px', textAlign: 'center' }}>{idx + 1}</td>
+                    <td style={{ padding: '6px 4px', minWidth: 160 }}>
                       <SearchableCombobox
                         value={row.particulars}
                         onChange={val => updateRow(idx, 'particulars', val)}
@@ -1044,7 +1044,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         lang={lang}
                       />
                     </td>
-                    <td data-field-label={lang === 'mr' ? 'प्रमाण' : 'Qty'} style={{ padding: '6px 4px' }}>
+                    <td style={{ padding: '6px 4px' }}>
                       <input
                         type="number"
                         step="0.1"
@@ -1054,7 +1054,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         onChange={e => updateRow(idx, 'qty', e.target.value)}
                       />
                     </td>
-                    <td data-field-label={lang === 'mr' ? 'दर' : 'Rate (₹)'} style={{ padding: '6px 4px' }}>
+                    <td style={{ padding: '6px 4px' }}>
                       <input
                         type="number"
                         step="0.01"
@@ -1064,10 +1064,10 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         onChange={e => updateRow(idx, 'rate', e.target.value)}
                       />
                     </td>
-                    <td data-field-label={lang === 'mr' ? 'पायाभूत रक्कम' : 'Base Amt (₹)'} style={{ padding: '6px 4px', textAlign: 'right', fontWeight: 600, fontFamily: 'monospace' }}>
+                    <td style={{ padding: '6px 4px', textAlign: 'right', fontWeight: 600, fontFamily: 'monospace' }}>
                       ₹{safeNum(row.amount).toFixed(2)}
                     </td>
-                    <td data-field-label={lang === 'mr' ? 'SGST %' : 'SGST %'} style={{ padding: '6px 4px' }}>
+                    <td style={{ padding: '6px 4px' }}>
                       <input
                         type="number"
                         step="0.5"
@@ -1077,7 +1077,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         onChange={e => updateRow(idx, 'sgst_rate', e.target.value)}
                       />
                     </td>
-                    <td data-field-label={lang === 'mr' ? 'CGST %' : 'CGST %'} style={{ padding: '6px 4px' }}>
+                    <td style={{ padding: '6px 4px' }}>
                       <input
                         type="number"
                         step="0.5"
@@ -1087,10 +1087,10 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         onChange={e => updateRow(idx, 'cgst_rate', e.target.value)}
                       />
                     </td>
-                    <td data-field-label={lang === 'mr' ? 'एकूण रक्कम' : 'Total (₹)'} style={{ padding: '6px 4px', textAlign: 'right', fontWeight: 700, color: '#ea580c', fontSize: 13, fontFamily: 'monospace' }}>
+                    <td style={{ padding: '6px 4px', textAlign: 'right', fontWeight: 700, color: '#ea580c', fontSize: 13, fontFamily: 'monospace' }}>
                       ₹{safeNum(row.total_amount || (row.amount + row.sgst_amount + row.cgst_amount)).toFixed(2)}
                     </td>
-                    <td data-field-label={lang === 'mr' ? 'कृती' : 'Actions'} style={{ padding: '6px 4px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '6px 4px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
@@ -1178,8 +1178,8 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
 
       {/* Date Range Filter Bar & Search Input Bar */}
       <div style={{ marginTop: 30, borderTop: '1px solid var(--border-subtle)', paddingTop: 20 }}>
-        <div className="stacked-field-group" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 16, background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0' }}>
-          <div className="stacked-field-group" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 16, background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Calendar size={16} color="#ea580c" />
             <label style={{ fontSize: 13, fontWeight: 600 }}>{lang === 'mr' ? 'कालावधी / संपूर्ण महिना:' : 'Filter Month / Date Range:'}</label>
             <input type="date" className="form-input" style={{ width: 'auto', padding: '4px 8px', fontSize: 13 }} value={startDate} onChange={e => setStartDate(e.target.value)} />

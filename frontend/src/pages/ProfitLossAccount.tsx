@@ -327,7 +327,7 @@ const ProfitLossAccount: React.FC<ProfitLossAccountProps> = ({ user, onLogout, o
           background: 'linear-gradient(135deg, rgba(239,68,68,0.08), rgba(99,102,241,0.06))',
           border: '1px solid rgba(239,68,68,0.2)', borderRadius: 12, padding: '12px 16px',
         }}>
-          <div className="stacked-field-group" style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, flexWrap: 'wrap' }}>
             <label style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>
               {lang === 'mr' ? 'दिनांक पासून:' : 'From:'}
             </label>
@@ -469,7 +469,7 @@ const ProfitLossAccount: React.FC<ProfitLossAccountProps> = ({ user, onLogout, o
           background: 'white', borderRadius: 10, overflow: 'hidden',
           boxShadow: '0 4px 20px rgba(0,0,0,0.08)', border: '1.5px solid #0f172a',
         }}>
-          <table className="pl-table stacked-field-table" style={{
+          <table className="pl-table" style={{
             width: '100%', borderCollapse: 'collapse',
             fontSize: 12, fontFamily: "'Inter', 'Segoe UI', sans-serif",
             tableLayout: 'fixed',
@@ -512,7 +512,7 @@ const ProfitLossAccount: React.FC<ProfitLossAccountProps> = ({ user, onLogout, o
                 return (
                   <tr key={idx} className="pl-data-row" style={{ borderBottom: '1px solid #f1f5f9' }}>
                     {/* EXPENSES SIDE */}
-                    <td data-field-label={getPreviousFinancialYear(finYear) + ' · ' + (lang === 'mr' ? 'खर्च' : 'Expenses')} style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0' }}>
+                    <td style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0' }}>
                       {exp && (
                         <input
                           className="pl-input"
@@ -522,7 +522,7 @@ const ProfitLossAccount: React.FC<ProfitLossAccountProps> = ({ user, onLogout, o
                         />
                       )}
                     </td>
-                    <td data-field-label={(lang === 'mr' ? 'खर्च' : 'Expenses')} style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0' }}>
+                    <td style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0' }}>
                       {exp && (
                         <input
                           className="pl-input"
@@ -532,7 +532,7 @@ const ProfitLossAccount: React.FC<ProfitLossAccountProps> = ({ user, onLogout, o
                         />
                       )}
                     </td>
-                    <td data-field-label={finYear + ' · ' + (lang === 'mr' ? 'खर्च' : 'Expenses')} style={{ padding: '2px 4px', borderRight: '2px solid #0f172a' }}>
+                    <td style={{ padding: '2px 4px', borderRight: '2px solid #0f172a' }}>
                       {exp && (
                         <input
                           className="pl-input"
@@ -544,7 +544,7 @@ const ProfitLossAccount: React.FC<ProfitLossAccountProps> = ({ user, onLogout, o
                     </td>
 
                     {/* INCOMES SIDE */}
-                    <td data-field-label={getPreviousFinancialYear(finYear) + ' · ' + (lang === 'mr' ? 'उत्पन्न' : 'Income')} style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0' }}>
+                    <td style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0' }}>
                       {inc && (
                         <input
                           className="pl-input"
@@ -554,7 +554,7 @@ const ProfitLossAccount: React.FC<ProfitLossAccountProps> = ({ user, onLogout, o
                         />
                       )}
                     </td>
-                    <td data-field-label={(lang === 'mr' ? 'उत्पन्न' : 'Income')} style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0' }}>
+                    <td style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0' }}>
                       {inc && (
                         <input
                           className="pl-input"
@@ -564,7 +564,7 @@ const ProfitLossAccount: React.FC<ProfitLossAccountProps> = ({ user, onLogout, o
                         />
                       )}
                     </td>
-                    <td data-field-label={finYear + ' · ' + (lang === 'mr' ? 'उत्पन्न' : 'Income')} style={{ padding: '2px 4px' }}>
+                    <td style={{ padding: '2px 4px' }}>
                       {inc && (
                         <input
                           className="pl-input"
