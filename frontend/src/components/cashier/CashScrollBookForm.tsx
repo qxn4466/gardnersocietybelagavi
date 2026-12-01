@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Printer, Trash2, CheckCircle2, AlertCircle, Zap, Calendar, Search, BookOpen, Loader2, Info } from 'lucide-react';
-import { fetchAccounts, fetchCashScrollRegister, saveCashScrollOpeningBalance, deleteCashScrollEntry, fetchOffice, generate30DaysCashierTestData, delete30DaysCashierTestData } from '../../api/client';
+import { fetchAccounts, fetchCashScrollRegister, saveCashScrollOpeningBalance, fetchOffice, generate30DaysCashierTestData, delete30DaysCashierTestData } from '../../api/client';
 import type { AccountMaster, CashScrollDay, CashScrollRegister, User, OfficeMaster } from '../../types';
 import { useTranslation } from '../../hooks/useTranslation';
 
@@ -104,23 +104,13 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
     reloadHistory();
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm(lang === 'mr' ? 'तुम्हाला ही नोंद हटवायची आहे का?' : 'Are you sure you want to delete this entry?')) return;
-    try {
-      await deleteCashScrollEntry(id);
-      reloadHistory();
-    } catch {
-      // ignore
-    }
-  };
-
   const days = register?.days ?? [];
   const currentDay = days.find(day => day.date === today);
   const displayDays = currentDay ? [currentDay, ...days.filter(day => day.date !== today)] : days;
   const accountName = accounts.find(account => account.id === accountId)?.account_name
     ?? (lang === 'mr' ? 'एकत्रित रोख नोंदवही' : 'Combined Cash Register');
 
-  const balanceRow = (day: CashScrollDay, print: boolean) => {
+  const balanceRow = (day: CashScrollDay) => {
     const opening = day.date === today;
     const label = opening
       ? (lang === 'mr' ? 'सुरुवातीची शिल्लक' : 'Opening Balance')
@@ -130,7 +120,7 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
         <td colSpan={3} style={{ padding: 6 }}>{day.date}</td>
         <th scope="row" style={{ padding: 6, textAlign: 'left' }}>{label}</th>
         <td style={{ padding: 6, textAlign: 'right' }}>₹{formatAmount(opening ? day.opening : day.closing)}</td>
-        <td colSpan={print ? 1 : 2} />
+        <td />
       </tr>
     );
   };
@@ -309,7 +299,6 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                   <th>{lang === 'mr' ? 'कोणाकडून आले व दिले (Particulars)' : 'From Received and Paid'}</th>
                   <th style={{ textAlign: 'right', color: '#16a34a', width: 130 }}>{lang === 'mr' ? 'जमा (Received ₹)' : 'Received (₹)'}</th>
                   <th style={{ textAlign: 'right', color: '#dc2626', width: 130 }}>{lang === 'mr' ? 'नावे (Paid ₹)' : 'Paid (₹)'}</th>
-                  <th style={{ textAlign: 'center', width: 60 }}>{lang === 'mr' ? 'कृती' : 'Action'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -320,9 +309,9 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                   );
                   return (
                   <React.Fragment key={day.date}>
-                    {day.date === today && balanceRow(day, false)}
+                    {day.date === today && balanceRow(day)}
                     {day.date === today && matchingEntries.length === 0 && (
-                      <tr><td colSpan={7}>{lang === 'mr' ? 'जुळणाऱ्या नोंदी नाहीत' : 'No matching entries'}</td></tr>
+                      <tr><td colSpan={6}>{lang === 'mr' ? 'जुळणाऱ्या नोंदी नाहीत' : 'No matching entries'}</td></tr>
                     )}
                     {matchingEntries.map((row, idx) => (
                   <tr
@@ -338,14 +327,9 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                     <td style={{ fontWeight: 600, whiteSpace: 'pre-line' }}>{row.item_details || row.from_received_paid}</td>
                     <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#16a34a' }}>₹{Number(row.received_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                     <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#dc2626' }}>₹{Number(row.paid_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                    <td style={{ textAlign: 'center' }}>
-                      <button className="btn btn-danger btn-sm" onClick={() => handleDelete(row.id)} title="Delete Entry">
-                        <Trash2 size={13} />
-                      </button>
-                    </td>
                   </tr>
                     ))}
-                    {day.date < today && balanceRow(day, false)}
+                    {day.date < today && balanceRow(day)}
                   </React.Fragment>
                   );
                 })}
@@ -402,7 +386,7 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                 <tbody>
                   {displayDays.map(day => (
                     <React.Fragment key={day.date}>
-                      {day.date === today && balanceRow(day, true)}
+                      {day.date === today && balanceRow(day)}
                       {day.entries.map(row => (
                       <tr key={row.id}>
                         <td style={{ border: '1px solid #000', padding: 6 }}>{row.date}</td>
@@ -413,7 +397,7 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                         <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>₹{Number(row.paid_amount || 0).toFixed(2)}</td>
                       </tr>
                       ))}
-                      {day.date < today && balanceRow(day, true)}
+                      {day.date < today && balanceRow(day)}
                     </React.Fragment>
                   ))}
                 </tbody>
