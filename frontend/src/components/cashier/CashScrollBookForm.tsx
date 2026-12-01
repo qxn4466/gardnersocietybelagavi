@@ -8,31 +8,18 @@ interface CashScrollBookFormProps {
   user?: User | null;
 }
 
-function localDateString(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-}
+const societyDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
 
 const formatAmount = (amount: number | string) =>
   Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/**
- * Cash Scroll Book — Register only (no manual entry form).
- * Entries are auto-filled from:
- *   1. Credit-Debit Account Form (POSTED transactions; CASH -> Received/Paid, CHEQUE -> Cheque column)
- *   2. Rent Bill Form (cash rent receipts; cheque rent bills go to the Cheque column)
- * This book therefore contains CASH transactions only and cannot be typed into manually.
- */
 const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
   const { lang } = useTranslation();
-  // Date Filter & Search
-  const [startDateFilter, setStartDateFilter] = useState(() => {
-    const date = new Date();
-    date.setDate(date.getDate() - 30);
-    return localDateString(date);
-  });
-  const [endDateFilter, setEndDateFilter] = useState(() => localDateString(new Date()));
+  const [today, setToday] = useState(() => societyDate.format(new Date()));
+  const [startDateFilter, setStartDateFilter] = useState(() => societyDate.format(Date.now() - 30 * 86_400_000));
+  const [endDateFilter, setEndDateFilter] = useState(today);
   const [searchTerm, setSearchTerm] = useState('');
   const [accounts, setAccounts] = useState<AccountMaster[]>([]);
   const [accountId, setAccountId] = useState<number>();
@@ -50,6 +37,22 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
   const [register, setRegister] = useState<CashScrollRegister | null>(null);
   const [office, setOffice] = useState<OfficeMaster | null>(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
+
+  useEffect(() => {
+    const checkDate = () => {
+      const date = societyDate.format(new Date());
+      if (date === today) return;
+      setToday(date);
+      setStartDateFilter(start => start === today ? date : start);
+      setEndDateFilter(end => end === today ? date : end);
+    };
+    const timer = window.setInterval(checkDate, 1000);
+    window.addEventListener('focus', checkDate);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkDate);
+    };
+  }, [today]);
 
   useEffect(() => {
     fetchOffice().then(setOffice).catch(() => {});
@@ -93,7 +96,8 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
   };
 
   const showToday = () => {
-    const date = localDateString(new Date());
+    const date = societyDate.format(new Date());
+    setToday(date);
     setStartDateFilter(date);
     setEndDateFilter(date);
     setSearchTerm('');
@@ -111,33 +115,25 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
   };
 
   const days = register?.days ?? [];
-  const history = days.flatMap(day => day.entries);
+  const currentDay = days.find(day => day.date === today);
+  const displayDays = currentDay ? [currentDay, ...days.filter(day => day.date !== today)] : days;
   const accountName = accounts.find(account => account.id === accountId)?.account_name
     ?? (lang === 'mr' ? 'एकत्रित रोख नोंदवही' : 'Combined Cash Register');
 
-  const totalReceived = days.reduce((sum, day) => sum + Number(day.received), 0);
-  const totalPaid = days.reduce((sum, day) => sum + Number(day.paid), 0);
-  const totalCheque = history.reduce((sum, entry) => sum + Number(entry.cheque_amount), 0);
-
-  const balanceRow = (label: string, amount: string | number, print: boolean, dayDate?: string) => (
-    <tr style={{ background: '#eff6ff', fontWeight: 700 }}>
-      <td colSpan={3} style={{ padding: 6 }}>{dayDate}</td>
-      <th scope="row" style={{ padding: 6, textAlign: 'left' }}>{label}</th>
-      <td style={{ padding: 6, textAlign: 'right' }}>₹{formatAmount(amount)}</td>
-      <td colSpan={print ? 2 : 3} />
-    </tr>
-  );
-
-  const openingRow = (day: CashScrollDay, print: boolean) =>
-    balanceRow(lang === 'mr' ? 'सुरुवातीची शिल्लक' : 'Opening Balance', day.opening, print, day.date);
-
-  const closingRows = (day: CashScrollDay, print: boolean) => (
-    <>
-      {balanceRow(lang === 'mr' ? 'नावेपूर्वीची एकूण रक्कम' : 'Available Before Payments', Number(day.opening) + Number(day.received), print)}
-      {balanceRow(lang === 'mr' ? 'वजा नावे' : 'Less Payments', -Number(day.paid), print)}
-      {balanceRow(lang === 'mr' ? 'अंतिम शिल्लक' : 'Closing Balance', day.closing, print)}
-    </>
-  );
+  const balanceRow = (day: CashScrollDay, print: boolean) => {
+    const opening = day.date === today;
+    const label = opening
+      ? (lang === 'mr' ? 'सुरुवातीची शिल्लक' : 'Opening Balance')
+      : (lang === 'mr' ? 'अंतिम शिल्लक' : 'Closing Balance');
+    return (
+      <tr style={{ background: '#eff6ff', fontWeight: 700 }}>
+        <td colSpan={3} style={{ padding: 6 }}>{day.date}</td>
+        <th scope="row" style={{ padding: 6, textAlign: 'left' }}>{label}</th>
+        <td style={{ padding: 6, textAlign: 'right' }}>₹{formatAmount(opening ? day.opening : day.closing)}</td>
+        <td colSpan={print ? 1 : 2} />
+      </tr>
+    );
+  };
 
   return (
     <div>
@@ -166,12 +162,6 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div className="filter-bar-group" style={{ fontSize: 13, gap: 16 }}>
-              <div>Rec: <strong style={{ color: '#16a34a', fontFamily: 'monospace' }}>₹{totalReceived.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
-              <div>Paid: <strong style={{ color: '#dc2626', fontFamily: 'monospace' }}>₹{totalPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
-              <div>Cheque: <strong style={{ color: '#2563eb', fontFamily: 'monospace' }}>₹{totalCheque.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
-            </div>
-
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -236,8 +226,8 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
           <Info size={16} color="#1d4ed8" style={{ flexShrink: 0, marginTop: 2 }} />
           <span style={{ fontSize: 12.5, color: '#1e40af', fontWeight: 600, lineHeight: 1.5 }}>
             {lang === 'mr'
-              ? 'हे नोंदवही फक्त रोख (Cash) व्यवहारांसाठी आहे. येथे फील्ड मॅन्युअली भरली जात नाहीत — नोंदी स्वयंचलितपणे खालील फॉर्ममधून येतात: १) जमा-नावे खाते फॉर्म (Credit-Debit Account Form) २) भाडे बिल फॉर्म (Rent Bill). रोख जमा "जमा" रकान्यात, रोख नावे "नावे" रकान्यात व चेक व्यवहार "चेक" रकान्यात दिसतात.'
-              : 'This register is for CASH transactions only — fields are not typed in manually. Entries are auto-filled from: 1) the Credit-Debit Account Form and 2) the Rent Bill Form. Cash receipts appear under Received, cash payments under Paid, and cheque transactions under the Cheque column.'}
+              ? 'हे नोंदवही फक्त रोख (Cash) व्यवहारांसाठी आहे. येथे फील्ड मॅन्युअली भरली जात नाहीत — नोंदी स्वयंचलितपणे खालील फॉर्ममधून येतात: १) जमा-नावे खाते फॉर्म (Credit-Debit Account Form) २) भाडे बिल फॉर्म (Rent Bill). रोख जमा "जमा" रकान्यात, रोख नावे "नावे" रकान्यात दिसतात.'
+              : 'This register is for CASH transactions only — fields are not typed in manually. Entries are auto-filled from: 1) the Credit-Debit Account Form and 2) the Rent Bill Form. Cash receipts appear under Received, cash payments under Paid.'}
           </span>
         </div>
 
@@ -319,21 +309,20 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                   <th>{lang === 'mr' ? 'कोणाकडून आले व दिले (Particulars)' : 'From Received and Paid'}</th>
                   <th style={{ textAlign: 'right', color: '#16a34a', width: 130 }}>{lang === 'mr' ? 'जमा (Received ₹)' : 'Received (₹)'}</th>
                   <th style={{ textAlign: 'right', color: '#dc2626', width: 130 }}>{lang === 'mr' ? 'नावे (Paid ₹)' : 'Paid (₹)'}</th>
-                  <th style={{ textAlign: 'right', color: '#2563eb', width: 130 }}>{lang === 'mr' ? 'चेक (Cheque ₹)' : 'Cheque (₹)'}</th>
                   <th style={{ textAlign: 'center', width: 60 }}>{lang === 'mr' ? 'कृती' : 'Action'}</th>
                 </tr>
               </thead>
               <tbody>
-                {days.map(day => {
+                {displayDays.map(day => {
                   const search = searchTerm.toLowerCase();
                   const matchingEntries = day.entries.filter(row =>
                     [row.item_details, row.from_received_paid, row.reference_no].some(value => value?.toLowerCase().includes(search))
                   );
                   return (
                   <React.Fragment key={day.date}>
-                    {openingRow(day, false)}
-                    {matchingEntries.length === 0 && (
-                      <tr><td colSpan={8}>{lang === 'mr' ? 'जुळणाऱ्या नोंदी नाहीत' : 'No matching entries'}</td></tr>
+                    {day.date === today && balanceRow(day, false)}
+                    {day.date === today && matchingEntries.length === 0 && (
+                      <tr><td colSpan={7}>{lang === 'mr' ? 'जुळणाऱ्या नोंदी नाहीत' : 'No matching entries'}</td></tr>
                     )}
                     {matchingEntries.map((row, idx) => (
                   <tr
@@ -349,7 +338,6 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                     <td style={{ fontWeight: 600, whiteSpace: 'pre-line' }}>{row.item_details || row.from_received_paid}</td>
                     <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#16a34a' }}>₹{Number(row.received_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                     <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#dc2626' }}>₹{Number(row.paid_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#2563eb' }}>₹{Number(row.cheque_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                     <td style={{ textAlign: 'center' }}>
                       <button className="btn btn-danger btn-sm" onClick={() => handleDelete(row.id)} title="Delete Entry">
                         <Trash2 size={13} />
@@ -357,33 +345,11 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                     </td>
                   </tr>
                     ))}
-                    {closingRows(day, false)}
+                    {day.date < today && balanceRow(day, false)}
                   </React.Fragment>
                   );
                 })}
               </tbody>
-              {history.length > 0 && (
-                <tfoot>
-                  <tr style={{
-                    background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)',
-                    color: '#fff', fontWeight: 800, fontSize: 13,
-                  }}>
-                    <td colSpan={4} style={{ color: '#c7d2fe', padding: '10px 14px', fontWeight: 700 }}>
-                      TOTAL DAILY CASH SCROLL:
-                    </td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#86efac', fontSize: 14, fontWeight: 800 }}>
-                      ₹{totalReceived.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#fca5a5', fontSize: 14, fontWeight: 800 }}>
-                      ₹{totalPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#93c5fd', fontSize: 14, fontWeight: 800 }}>
-                      ₹{totalCheque.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td />
-                  </tr>
-                </tfoot>
-              )}
             </table>
           )}
         </div>
@@ -431,13 +397,12 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                     <th style={{ border: '1px solid #000', padding: 6 }}>From Received and Paid (Particulars)</th>
                     <th style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>Received (₹)</th>
                     <th style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>Paid (₹)</th>
-                    <th style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>Cheque (₹)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {days.map(day => (
+                  {displayDays.map(day => (
                     <React.Fragment key={day.date}>
-                      {openingRow(day, true)}
+                      {day.date === today && balanceRow(day, true)}
                       {day.entries.map(row => (
                       <tr key={row.id}>
                         <td style={{ border: '1px solid #000', padding: 6 }}>{row.date}</td>
@@ -446,21 +411,12 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                         <td style={{ border: '1px solid #000', padding: 6, whiteSpace: 'pre-line' }}>{row.item_details || row.from_received_paid}</td>
                         <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>₹{Number(row.received_amount || 0).toFixed(2)}</td>
                         <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>₹{Number(row.paid_amount || 0).toFixed(2)}</td>
-                        <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>₹{Number(row.cheque_amount || 0).toFixed(2)}</td>
                       </tr>
                       ))}
-                      {closingRows(day, true)}
+                      {day.date < today && balanceRow(day, true)}
                     </React.Fragment>
                   ))}
                 </tbody>
-                <tfoot>
-                  <tr style={{ fontWeight: 'bold', background: '#fafafa' }}>
-                    <td colSpan={4} style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>TOTAL:</td>
-                    <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>₹{totalReceived.toFixed(2)}</td>
-                    <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>₹{totalPaid.toFixed(2)}</td>
-                    <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>₹{totalCheque.toFixed(2)}</td>
-                  </tr>
-                </tfoot>
               </table>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', fontSize: 12, fontWeight: 'bold', marginTop: 40 }}>

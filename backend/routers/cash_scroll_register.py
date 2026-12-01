@@ -68,7 +68,9 @@ def get_register(start_date: date, end_date: date, account_id: int | None = None
         .correlate(CashScrollBookEntry)
         .scalar_subquery()
     )
-    entries = db.query(CashScrollBookEntry)
+    entries = db.query(CashScrollBookEntry).filter(
+        or_(CashScrollBookEntry.received_amount != ZERO, CashScrollBookEntry.paid_amount != ZERO)
+    )
     matched_entries = entries.outerjoin(Transaction, Transaction.id == transaction_id)
     if account:
         matched_entries = matched_entries.join(TransactionTypeMaster, Transaction.transaction_type_id == TransactionTypeMaster.id).filter(
