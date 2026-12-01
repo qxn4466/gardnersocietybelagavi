@@ -743,7 +743,7 @@ const PaymentVoucherForm: React.FC<PaymentVoucherFormProps> = ({ user }) => {
                               <span>{lang === 'mr' ? 'जीएसटी कर (CGST % / SGST %)' : 'GST Tax (CGST % / SGST %)'}</span>
                             </td>
                             <td className="excel-col-input">
-                              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                              <div className="stacked-field-group" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                                 <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>CGST:</span>
                                 <input
                                   type="number"
@@ -1045,7 +1045,7 @@ const PaymentVoucherForm: React.FC<PaymentVoucherFormProps> = ({ user }) => {
                         <label style={{ width: 220, fontWeight: 600, fontSize: 13, color: '#1e293b' }}>
                           {lang === 'mr' ? 'जीएसटी कर (CGST/SGST %):' : 'GST Rates (%):'}
                         </label>
-                        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                        <div className="stacked-field-group" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>CGST:</span>
                           <input
                             type="number"
@@ -1198,7 +1198,7 @@ const PaymentVoucherForm: React.FC<PaymentVoucherFormProps> = ({ user }) => {
         return (
           <div style={{ marginTop: 32 }}>
             {/* Filter Bar with clean alignment */}
-            <div className="no-print" style={{
+            <div className="no-print stacked-field-group" style={{
               background: '#f8fafc',
               border: '1px solid #cbd5e1',
               borderRadius: 8,
@@ -1209,7 +1209,7 @@ const PaymentVoucherForm: React.FC<PaymentVoucherFormProps> = ({ user }) => {
               alignItems: 'center',
               flexWrap: 'wrap'
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div className="stacked-field-group" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Calendar size={15} color="var(--blue-600)" />
                 <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>{lang === 'mr' ? 'कालावधी:' : 'Period:'}</span>
                 <input type="date" className="form-input" style={{ width: 140, height: 34, fontSize: 12 }} value={startDateFilter} onChange={e => setStartDateFilter(e.target.value)} />

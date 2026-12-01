@@ -893,7 +893,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                           </td>
                           <td className="excel-col-tools">
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <div className="stacked-field-group" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                 <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 8px' }}>
                                   <Camera size={12} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
                                   <input
@@ -954,7 +954,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                           </td>
                           <td className="excel-col-tools">
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <div className="stacked-field-group" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                 <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 8px' }}>
                                   <Camera size={12} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
                                   <input
@@ -1022,7 +1022,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                           </td>
                           <td className="excel-col-tools">
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <div className="stacked-field-group" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                 <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 8px' }}>
                                   <Camera size={12} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
                                   <input
@@ -1285,7 +1285,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                           </span>
                         </div>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'center' }}>
+                        <div className="stacked-field-group" style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'center' }}>
                           <input
                             type="text"
                             className="form-input"
@@ -1296,7 +1296,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                             style={{ fontSize: 14, fontFamily: 'monospace', fontWeight: 700 }}
                           />
 
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <div className="stacked-field-group" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                             <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 12, padding: '7px 12px' }}>
                               <Camera size={14} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
                               <input
@@ -1348,7 +1348,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                             <div style={{ fontSize: 11, color: '#64748b' }}>{lang === 'mr' ? 'पत्ता आणि QR कोड बाजू स्कॅन' : 'Address & QR Code Side Scan'}</div>
                           </div>
 
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <div className="stacked-field-group" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                             <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 12, padding: '7px 12px' }}>
                               <Camera size={14} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
                               <input
@@ -1403,7 +1403,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                           </span>
                         </div>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'center' }}>
+                        <div className="stacked-field-group" style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'center' }}>
                           <input
                             type="text"
                             className="form-input"
@@ -1414,7 +1414,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                             style={{ fontSize: 14, fontFamily: 'monospace', fontWeight: 700, textTransform: 'uppercase' }}
                           />
 
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <div className="stacked-field-group" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                             <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 12, padding: '7px 12px' }}>
                               <Camera size={14} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
                               <input
@@ -1661,7 +1661,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                 <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
                   {previewDocUrl.title}
                 </div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div className="stacked-field-group" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   {/* Option 1: Take Camera Photo */}
                   <label className="btn btn-primary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 10px' }}>
                     <Camera size={12} /> Camera
@@ -1815,7 +1815,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                         <div style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>
                           Select your scan photo or PDF below to attach and view directly!
                         </div>
-                        <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+                        <div className="stacked-field-group" style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
                           <label className="btn btn-primary btn-lg" style={{ cursor: 'pointer', margin: 0 }}>
                             <Camera size={18} /> Take Camera Photo
                             <input

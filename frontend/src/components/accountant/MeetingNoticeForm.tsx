@@ -301,7 +301,7 @@ const MeetingNoticeForm: React.FC<MeetingNoticeFormProps> = ({ user }) => {
 
       {/* Form Input Area */}
       <form onSubmit={handleSubmit} style={{ background: '#f8fafc', padding: 20, borderRadius: 8, border: '1px solid #cbd5e1', marginBottom: 30 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 16 }}>
+        <div className="stacked-field-group" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 16 }}>
           <div className="form-group">
             <label className="form-label" style={{ fontWeight: 600 }}>
               {lang === 'mr' ? 'नोटीस क्र.:' : 'Notice No.:'}
@@ -358,7 +358,7 @@ const MeetingNoticeForm: React.FC<MeetingNoticeFormProps> = ({ user }) => {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 16 }}>
+        <div className="stacked-field-group" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 16 }}>
           <div className="form-group">
             <label className="form-label" style={{ fontWeight: 600 }}>
               {lang === 'mr' ? 'रा. रा. (प्रति):' : 'To (Recipient Name):'}
@@ -454,8 +454,8 @@ const MeetingNoticeForm: React.FC<MeetingNoticeFormProps> = ({ user }) => {
 
       {/* History & Filter Section */}
       <div style={{ marginTop: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 16, background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="stacked-field-group" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 16, background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0' }}>
+          <div className="stacked-field-group" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Calendar size={16} color="#1d4ed8" />
             <label style={{ fontSize: 13, fontWeight: 600 }}>{lang === 'mr' ? 'कालावधी / तारीख शिफारस:' : 'Filter Date Range:'}</label>
             <input type="date" className="form-input" style={{ width: 'auto', padding: '4px 8px', fontSize: 13 }} value={startDate} onChange={e => setStartDate(e.target.value)} />

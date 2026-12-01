@@ -67,7 +67,7 @@ const AppContent: React.FC = () => {
   }
 
   return (
-    <div className="app-layout" style={{ position: 'relative' }}>
+    <div className="app-layout compact-workspace" style={{ position: 'relative' }}>
       <Sidebar user={user} isOpen={sidebarOpen} onClose={closeSidebar} />
       <main className="main-content">
         <Routes>

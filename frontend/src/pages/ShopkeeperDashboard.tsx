@@ -42,7 +42,7 @@ const ShopkeeperDashboard: React.FC<ShopkeeperDashboardProps> = ({ user, onLogou
       />
 
       {/* 5 Tab Navigation Buttons */}
-      <div className="tab-navigation" style={{ display: 'flex', gap: 8, marginBottom: 20, borderBottom: '2px solid var(--border-subtle)', paddingBottom: 8, overflowX: 'auto' }}>
+      <div className="tab-navigation" style={{ display: 'flex', gap: 8, marginBottom: 20, borderBottom: '2px solid var(--border-subtle)', paddingBottom: 8, flexWrap: 'wrap' }}>
         <button
           className={`tab-button ${activeTab === 'inventory' ? 'active' : ''}`}
           onClick={() => handleTabChange('inventory')}

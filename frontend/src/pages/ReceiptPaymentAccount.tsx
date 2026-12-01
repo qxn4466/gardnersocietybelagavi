@@ -467,7 +467,7 @@ const ReceiptPaymentAccount: React.FC<ReceiptPaymentAccountProps> = ({
                     background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.06))',
                     border: '1px solid rgba(99,102,241,0.18)', borderRadius: 12, padding: '12px 16px',
                 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, flexWrap: 'wrap' }}>
+                    <div className="stacked-field-group" style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, flexWrap: 'wrap' }}>
                         <label style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}>
                             {lang === 'mr' ? 'दिनांक पासून:' : 'From:'}
                         </label>
@@ -617,7 +617,7 @@ const ReceiptPaymentAccount: React.FC<ReceiptPaymentAccountProps> = ({
                     background: 'white', borderRadius: 10, overflow: 'hidden',
                     boxShadow: '0 4px 20px rgba(0,0,0,0.08)', border: '1px solid #e2e8f0',
                 }}>
-                    <table className="rpa-table" style={{
+                    <table className="rpa-table stacked-field-table" style={{
                         width: '100%', borderCollapse: 'collapse',
                         fontSize: 12.5, fontFamily: "'Inter', 'Segoe UI', sans-serif",
                     }}>
@@ -669,7 +669,7 @@ const ReceiptPaymentAccount: React.FC<ReceiptPaymentAccountProps> = ({
                                         }}>
                                             {lang === 'mr' ? row.particulars_mr : row.particulars}
                                         </td>
-                                        <td style={{ padding: '2px 4px', borderRight: '1px solid #f1f5f9' }}>
+                                        <td data-field-label={colLabels.opening} style={{ padding: '2px 4px', borderRight: '1px solid #f1f5f9' }}>
                                             <input
                                                 className="rpa-input"
                                                 value={row.opening}
@@ -677,7 +677,7 @@ const ReceiptPaymentAccount: React.FC<ReceiptPaymentAccountProps> = ({
                                                 style={{ ...inputBaseStyle, color: '#1e293b' }}
                                             />
                                         </td>
-                                        <td style={{ padding: '2px 4px', borderRight: '1px solid #f1f5f9' }}>
+                                        <td data-field-label={colLabels.receipts} style={{ padding: '2px 4px', borderRight: '1px solid #f1f5f9' }}>
                                             <input
                                                 className="rpa-input"
                                                 value={row.receipts}
@@ -685,7 +685,7 @@ const ReceiptPaymentAccount: React.FC<ReceiptPaymentAccountProps> = ({
                                                 style={{ ...inputBaseStyle, color: '#047857' }}
                                             />
                                         </td>
-                                        <td style={{ padding: '2px 4px', borderRight: '1px solid #f1f5f9' }}>
+                                        <td data-field-label={colLabels.payments} style={{ padding: '2px 4px', borderRight: '1px solid #f1f5f9' }}>
                                             <input
                                                 className="rpa-input"
                                                 value={row.payments}
@@ -693,7 +693,7 @@ const ReceiptPaymentAccount: React.FC<ReceiptPaymentAccountProps> = ({
                                                 style={{ ...inputBaseStyle, color: '#dc2626' }}
                                             />
                                         </td>
-                                        <td style={{ padding: '2px 4px' }}>
+                                        <td data-field-label={colLabels.closing} style={{ padding: '2px 4px' }}>
                                             <input
                                                 className="rpa-input"
                                                 value={row.closing}

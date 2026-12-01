@@ -723,7 +723,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                           <span className="required" style={{ color: '#dc2626', fontWeight: 800 }}>*</span>
                         </td>
                         <td className="excel-col-input">
-                          <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+                          <div className="stacked-field-group" style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>HSN</span>
                               <input
@@ -797,7 +797,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                           <span>{lang === 'mr' ? 'जीएसटी कर दर (SGST & CGST %)' : 'SGST & CGST GST Rates (%)'}</span>
                         </td>
                         <td className="excel-col-input">
-                          <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+                          <div className="stacked-field-group" style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>SGST %</span>
                               <select
@@ -1076,7 +1076,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
           </div>
 
           <div className="table-responsive" style={{ overflowX: 'auto' }}>
-            <table className="table" style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+            <table className="table stacked-field-table" style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: '#dbeafe', borderBottom: '2px solid #93c5fd' }}>
                   <th style={{ width: 28, padding: '6px 4px' }}>#</th>
@@ -1094,8 +1094,8 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
               <tbody>
                 {items.map((row, idx) => (
                   <tr key={row.id} style={{ background: '#fff' }}>
-                    <td style={{ padding: '6px 4px', textIndent: 4 }}>{idx + 1}</td>
-                    <td style={{ padding: '6px 4px', minWidth: 220 }}>
+                    <td data-field-label={"#"} style={{ padding: '6px 4px', textIndent: 4 }}>{idx + 1}</td>
+                    <td data-field-label={lang === 'mr' ? 'उत्पादनाचे नाव' : 'Product Name'} style={{ padding: '6px 4px', minWidth: 220 }}>
                       <SearchableCombobox
                         value={row.product_name}
                         onChange={val => updateRow(idx, 'product_name', val)}
@@ -1106,7 +1106,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                         lang={lang}
                       />
                     </td>
-                    <td style={{ padding: '6px 4px' }}>
+                    <td data-field-label={lang === 'mr' ? 'एचएसएन' : 'HSN'} style={{ padding: '6px 4px' }}>
                       <input
                         type="text"
                         className="form-input"
@@ -1115,7 +1115,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                         onChange={e => updateRow(idx, 'hsn_code', e.target.value)}
                       />
                     </td>
-                    <td style={{ padding: '6px 4px' }}>
+                    <td data-field-label={lang === 'mr' ? 'प्रमाण' : 'Qty'} style={{ padding: '6px 4px' }}>
                       <input
                         type="number"
                         step="0.1"
@@ -1125,7 +1125,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                         onChange={e => updateRow(idx, 'qty', e.target.value)}
                       />
                     </td>
-                    <td style={{ padding: '6px 4px' }}>
+                    <td data-field-label={lang === 'mr' ? 'दर' : 'Rate (₹)'} style={{ padding: '6px 4px' }}>
                       <input
                         type="number"
                         step="0.01"
@@ -1135,10 +1135,10 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                         onChange={e => updateRow(idx, 'rate', e.target.value)}
                       />
                     </td>
-                    <td style={{ padding: '6px 4px', fontWeight: 600 }}>
+                    <td data-field-label={lang === 'mr' ? 'मूळ रक्कम' : 'Base (₹)'} style={{ padding: '6px 4px', fontWeight: 600 }}>
                       ₹{safeNum(row.amount).toFixed(2)}
                     </td>
-                    <td style={{ padding: '6px 4px' }}>
+                    <td data-field-label={lang === 'mr' ? 'एसजीएसटी %' : 'SGST %'} style={{ padding: '6px 4px' }}>
                       <select
                         className="form-input"
                         style={{ fontSize: 12, padding: '6px 4px' }}
@@ -1152,7 +1152,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                         <option value="14">14%</option>
                       </select>
                     </td>
-                    <td style={{ padding: '6px 4px' }}>
+                    <td data-field-label={lang === 'mr' ? 'सीजीएसटी %' : 'CGST %'} style={{ padding: '6px 4px' }}>
                       <select
                         className="form-input"
                         style={{ fontSize: 12, padding: '6px 4px' }}
@@ -1166,10 +1166,10 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                         <option value="14">14%</option>
                       </select>
                     </td>
-                    <td style={{ padding: '6px 4px', textAlign: 'right', fontWeight: 700, color: '#2563eb', fontSize: 14 }}>
+                    <td data-field-label={lang === 'mr' ? 'एकूण' : 'Total (₹)'} style={{ padding: '6px 4px', textAlign: 'right', fontWeight: 700, color: '#2563eb', fontSize: 14 }}>
                       ₹{safeNum(row.total_amount).toFixed(2)}
                     </td>
-                    <td style={{ padding: '6px 4px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                    <td data-field-label={lang === 'mr' ? 'कृती' : 'Actions'} style={{ padding: '6px 4px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"

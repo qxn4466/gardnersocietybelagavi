@@ -307,7 +307,7 @@ const TradingAccount: React.FC<TradingAccountProps> = ({ user, onLogout, onToggl
           background: 'linear-gradient(135deg, rgba(16,185,129,0.08), rgba(99,102,241,0.06))',
           border: '1px solid rgba(16,185,129,0.2)', borderRadius: 12, padding: '12px 16px',
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, flexWrap: 'wrap' }}>
+          <div className="stacked-field-group" style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, flexWrap: 'wrap' }}>
             <label style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>
               {lang === 'mr' ? 'दिनांक पासून:' : 'From:'}
             </label>
@@ -454,7 +454,7 @@ const TradingAccount: React.FC<TradingAccountProps> = ({ user, onLogout, onToggl
           background: 'white', borderRadius: 10, overflow: 'hidden',
           boxShadow: '0 4px 20px rgba(0,0,0,0.08)', border: '1.5px solid #0f172a',
         }}>
-          <table className="ta-table" style={{
+          <table className="ta-table stacked-field-table" style={{
             width: '100%', borderCollapse: 'collapse',
             fontSize: 12.5, fontFamily: "'Inter', 'Segoe UI', sans-serif",
             tableLayout: 'fixed',
@@ -498,7 +498,7 @@ const TradingAccount: React.FC<TradingAccountProps> = ({ user, onLogout, onToggl
                   <tr key={r.id} className="ta-data-row" style={{ borderBottom: '1px solid #e2e8f0' }}>
                     {/* EXPENSES SIDE */}
                     {/* 2024-25 */}
-                    <td style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', background: isExpHeader ? '#f8fafc' : 'transparent' }}>
+                    <td data-field-label={getPreviousFinancialYear(finYear) + ' · ' + (lang === 'mr' ? 'खर्च' : 'Expenses')} style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', background: isExpHeader ? '#f8fafc' : 'transparent' }}>
                       {!isExpHeader && (
                         <input
                           className="ta-input"
@@ -509,7 +509,7 @@ const TradingAccount: React.FC<TradingAccountProps> = ({ user, onLogout, onToggl
                       )}
                     </td>
                     {/* EXPENSES Particulars */}
-                    <td style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0', background: isExpHeader ? '#f8fafc' : 'transparent' }}>
+                    <td data-field-label={(lang === 'mr' ? 'खर्च' : 'Expenses')} style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0', background: isExpHeader ? '#f8fafc' : 'transparent' }}>
                       <input
                         className="ta-input"
                         value={lang === 'mr' ? r.expense.particulars_mr : r.expense.particulars}
@@ -524,7 +524,7 @@ const TradingAccount: React.FC<TradingAccountProps> = ({ user, onLogout, onToggl
                       />
                     </td>
                     {/* EXPENSES Amount (Current Year) */}
-                    <td style={{ padding: '2px 4px', borderRight: '2px solid #0f172a', background: isExpHeader ? '#f8fafc' : 'transparent' }}>
+                    <td data-field-label={finYear + ' · ' + (lang === 'mr' ? 'खर्च' : 'Expenses')} style={{ padding: '2px 4px', borderRight: '2px solid #0f172a', background: isExpHeader ? '#f8fafc' : 'transparent' }}>
                       {!isExpHeader && (
                         <input
                           className="ta-input"
@@ -537,7 +537,7 @@ const TradingAccount: React.FC<TradingAccountProps> = ({ user, onLogout, onToggl
 
                     {/* INCOMES SIDE */}
                     {/* 2024-25 */}
-                    <td style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', background: isIncHeader ? '#f8fafc' : 'transparent' }}>
+                    <td data-field-label={getPreviousFinancialYear(finYear) + ' · ' + (lang === 'mr' ? 'उत्पन्न' : 'Income')} style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', background: isIncHeader ? '#f8fafc' : 'transparent' }}>
                       {!isIncHeader && (
                         <input
                           className="ta-input"
@@ -548,7 +548,7 @@ const TradingAccount: React.FC<TradingAccountProps> = ({ user, onLogout, onToggl
                       )}
                     </td>
                     {/* INCOMES Particulars */}
-                    <td style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0', background: isIncHeader ? '#f8fafc' : 'transparent' }}>
+                    <td data-field-label={(lang === 'mr' ? 'उत्पन्न' : 'Income')} style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0', background: isIncHeader ? '#f8fafc' : 'transparent' }}>
                       <input
                         className="ta-input"
                         value={lang === 'mr' ? r.income.particulars_mr : r.income.particulars}
@@ -563,7 +563,7 @@ const TradingAccount: React.FC<TradingAccountProps> = ({ user, onLogout, onToggl
                       />
                     </td>
                     {/* INCOMES Amount (Current Year) */}
-                    <td style={{ padding: '2px 4px', background: isIncHeader ? '#f8fafc' : 'transparent' }}>
+                    <td data-field-label={finYear + ' · ' + (lang === 'mr' ? 'उत्पन्न' : 'Income')} style={{ padding: '2px 4px', background: isIncHeader ? '#f8fafc' : 'transparent' }}>
                       {!isIncHeader && (
                         <input
                           className="ta-input"

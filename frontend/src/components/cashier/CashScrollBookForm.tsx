@@ -221,7 +221,7 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
           </span>
         </div>
 
-        <div className="no-print" style={{
+        <div className="no-print stacked-field-group" style={{
           padding: '12px 18px',
           background: '#f8fafc',
           borderBottom: '1px solid var(--border-subtle)',
@@ -242,7 +242,7 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
               {accounts.map(account => <option key={account.id} value={account.id}>{account.account_name}</option>)}
             </select>
           </label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="stacked-field-group" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Calendar size={15} color="var(--blue-600)" />
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>{lang === 'mr' ? 'कालावधी:' : 'Period:'}</span>
             <input type="date" className="form-input" style={{ width: 140, padding: '4px 8px', fontSize: 13 }} value={startDateFilter} onChange={e => setStartDateFilter(e.target.value)} />
@@ -266,7 +266,7 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
         </div>
 
         {editingOpening && (
-          <form className="no-print" onSubmit={saveOpening} style={{ padding: '12px 18px', display: 'flex', alignItems: 'end', flexWrap: 'wrap', gap: 12 }}>
+          <form className="no-print stacked-field-group" onSubmit={saveOpening} style={{ padding: '12px 18px', display: 'flex', alignItems: 'end', flexWrap: 'wrap', gap: 12 }}>
             <label>{lang === 'mr' ? 'लागू दिनांक' : 'Effective Date'}
               <input type="date" className="form-input" value={openingDate} onChange={event => setOpeningDate(event.target.value)} required />
             </label>

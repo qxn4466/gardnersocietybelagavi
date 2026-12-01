@@ -754,7 +754,7 @@ const RentBillForm: React.FC<RentBillFormProps> = ({ user }) => {
                           <span>{lang === 'mr' ? 'प्रमाण व युनिट (Qty & Per)' : 'Qty & Per'}</span>
                         </td>
                         <td className="excel-col-input">
-                          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                          <div className="stacked-field-group" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                             <input type="number" step="0.1" className="form-input" value={qty} onChange={e => setQty(e.target.value)} style={{ maxWidth: 120, height: 38 }} />
                             <input type="text" className="form-input" value={per} onChange={e => setPer(e.target.value)} style={{ maxWidth: 140, height: 38 }} />
                           </div>
@@ -771,7 +771,7 @@ const RentBillForm: React.FC<RentBillFormProps> = ({ user }) => {
                           <span>{lang === 'mr' ? 'मूळ रक्कम व जीएसटी (Base & Taxes)' : 'Base & Tax Breakdown'}</span>
                         </td>
                         <td className="excel-col-input">
-                          <div style={{ fontSize: 13, display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <div className="stacked-field-group" style={{ fontSize: 13, display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
                             <span>Subtotal: <strong>₹{baseAmount.toFixed(2)}</strong></span>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                               CGST:
@@ -1001,7 +1001,7 @@ const RentBillForm: React.FC<RentBillFormProps> = ({ user }) => {
                     <label style={{ width: 220, fontWeight: 600, fontSize: 13, color: '#1e293b' }}>
                       {lang === 'mr' ? 'प्रमाण व युनिट (Qty & Per):' : 'Qty & Per:'}
                     </label>
-                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    <div className="stacked-field-group" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                       <input type="number" step="0.1" className="form-input" value={qty} onChange={e => setQty(e.target.value)} style={{ width: 120, height: 38 }} />
                       <input type="text" className="form-input" value={per} onChange={e => setPer(e.target.value)} style={{ width: 140, height: 38 }} />
                     </div>
@@ -1012,7 +1012,7 @@ const RentBillForm: React.FC<RentBillFormProps> = ({ user }) => {
                     <h4 style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, color: 'var(--text-primary)' }}>
                       {lang === 'mr' ? 'जीएसटी कर व एकूण बेरीज' : 'Tax & Grand Total Calculations'}
                     </h4>
-                    <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', fontSize: 13 }}>
+                    <div className="stacked-field-group" style={{ display: 'flex', gap: 20, flexWrap: 'wrap', fontSize: 13 }}>
                       <div>
                         <span style={{ color: 'var(--text-secondary)' }}>Subtotal: </span>
                         <strong>₹{baseAmount.toFixed(2)}</strong>
@@ -1125,7 +1125,7 @@ const RentBillForm: React.FC<RentBillFormProps> = ({ user }) => {
         return (
           <div style={{ marginTop: 32 }}>
             {/* Filter Bar */}
-            <div className="no-print" style={{
+            <div className="no-print stacked-field-group" style={{
               background: '#f8fafc',
               border: '1px solid #cbd5e1',
               borderRadius: 8,
@@ -1136,7 +1136,7 @@ const RentBillForm: React.FC<RentBillFormProps> = ({ user }) => {
               alignItems: 'center',
               flexWrap: 'wrap'
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div className="stacked-field-group" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Calendar size={15} color="var(--blue-600)" />
                 <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>{lang === 'mr' ? 'कालावधी:' : 'Period:'}</span>
                 <input type="date" className="form-input" style={{ width: 140, padding: '4px 8px', fontSize: 13 }} value={startDateFilter} onChange={e => setStartDateFilter(e.target.value)} />

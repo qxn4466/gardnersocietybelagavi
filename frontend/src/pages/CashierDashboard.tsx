@@ -65,7 +65,7 @@ const CashierDashboard: React.FC<CashierDashboardProps> = ({ user, onLogout, onT
 
       {/* Tab Bar Navigation */}
       <div className="no-print" style={{
-        display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 8, marginBottom: 24,
+        display: 'flex', gap: 6, flexWrap: 'wrap', paddingBottom: 8, marginBottom: 24,
         borderBottom: '2px solid var(--border-subtle)'
       }}>
         {tabs.map(tab => {

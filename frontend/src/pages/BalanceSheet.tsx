@@ -674,7 +674,7 @@ const BalanceSheet: React.FC<BalanceSheetProps> = ({ user, onLogout, onToggleMob
           background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(16,185,129,0.06))',
           border: '1px solid rgba(99,102,241,0.2)', borderRadius: 12, padding: '12px 16px',
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, flexWrap: 'wrap' }}>
+          <div className="stacked-field-group" style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, flexWrap: 'wrap' }}>
             <label style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>
               {lang === 'mr' ? 'ताळेबंद दिनांक:' : 'As At Date:'}
             </label>
@@ -807,7 +807,7 @@ const BalanceSheet: React.FC<BalanceSheetProps> = ({ user, onLogout, onToggleMob
           background: 'white', borderRadius: 10, overflow: 'hidden',
           boxShadow: '0 4px 20px rgba(0,0,0,0.08)', border: '1.5px solid #0f172a',
         }}>
-          <table className="bs-table" style={{
+          <table className="bs-table stacked-field-table" style={{
             width: '100%', borderCollapse: 'collapse',
             fontSize: 11.5, fontFamily: "'Inter', 'Segoe UI', sans-serif",
             tableLayout: 'fixed',
@@ -851,7 +851,7 @@ const BalanceSheet: React.FC<BalanceSheetProps> = ({ user, onLogout, onToggleMob
                   <tr key={r.id} className={`bs-data-row ${isLiabHeader || isAssetHeader ? 'bs-cat-header' : ''}`} style={{ borderBottom: '1px solid #f1f5f9' }}>
                     {/* LIABILITIES SIDE */}
                     {/* 2024-25 Prev Amount */}
-                    <td style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', background: isLiabHeader ? '#f1f5f9' : 'transparent' }}>
+                    <td data-field-label={getPreviousFinancialYear(finYear) + ' · ' + (lang === 'mr' ? 'देणी व भांडवल' : 'Liabilities')} style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', background: isLiabHeader ? '#f1f5f9' : 'transparent' }}>
                       {!isLiabHeader && r.liab.particulars && (
                         <input
                           className="bs-input"
@@ -862,7 +862,7 @@ const BalanceSheet: React.FC<BalanceSheetProps> = ({ user, onLogout, onToggleMob
                       )}
                     </td>
                     {/* LIABILITIES Particulars */}
-                    <td style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0', background: isLiabHeader ? '#f1f5f9' : 'transparent' }}>
+                    <td data-field-label={(lang === 'mr' ? 'देणी व भांडवल' : 'Liabilities')} style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0', background: isLiabHeader ? '#f1f5f9' : 'transparent' }}>
                       {r.liab.particulars && (
                         <input
                           className="bs-input"
@@ -879,7 +879,7 @@ const BalanceSheet: React.FC<BalanceSheetProps> = ({ user, onLogout, onToggleMob
                       )}
                     </td>
                     {/* LIABILITIES 2025-26 Curr Amount / Category Total */}
-                    <td style={{ padding: '2px 4px', borderRight: '2px solid #0f172a', background: isLiabHeader ? '#f1f5f9' : 'transparent' }}>
+                    <td data-field-label={finYear + ' · ' + (lang === 'mr' ? 'देणी व भांडवल' : 'Liabilities')} style={{ padding: '2px 4px', borderRight: '2px solid #0f172a', background: isLiabHeader ? '#f1f5f9' : 'transparent' }}>
                       {isLiabHeader ? (
                         <input
                           className="bs-input"
@@ -899,7 +899,7 @@ const BalanceSheet: React.FC<BalanceSheetProps> = ({ user, onLogout, onToggleMob
 
                     {/* ASSETS SIDE */}
                     {/* 2024-25 Prev Amount */}
-                    <td style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', background: isAssetHeader ? '#f1f5f9' : 'transparent' }}>
+                    <td data-field-label={getPreviousFinancialYear(finYear) + ' · ' + (lang === 'mr' ? 'मालमत्ता व सोयी' : 'Assets')} style={{ padding: '2px 4px', borderRight: '1px solid #e2e8f0', background: isAssetHeader ? '#f1f5f9' : 'transparent' }}>
                       {!isAssetHeader && r.asset.particulars && (
                         <input
                           className="bs-input"
@@ -910,7 +910,7 @@ const BalanceSheet: React.FC<BalanceSheetProps> = ({ user, onLogout, onToggleMob
                       )}
                     </td>
                     {/* ASSETS Particulars */}
-                    <td style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0', background: isAssetHeader ? '#f1f5f9' : 'transparent' }}>
+                    <td data-field-label={(lang === 'mr' ? 'मालमत्ता व सोयी' : 'Assets')} style={{ padding: '2px 6px', borderRight: '1px solid #e2e8f0', background: isAssetHeader ? '#f1f5f9' : 'transparent' }}>
                       {r.asset.particulars && (
                         <input
                           className="bs-input"
@@ -927,7 +927,7 @@ const BalanceSheet: React.FC<BalanceSheetProps> = ({ user, onLogout, onToggleMob
                       )}
                     </td>
                     {/* ASSETS 2025-26 Curr Amount / Category Total */}
-                    <td style={{ padding: '2px 4px', background: isAssetHeader ? '#f1f5f9' : 'transparent' }}>
+                    <td data-field-label={finYear + ' · ' + (lang === 'mr' ? 'मालमत्ता व सोयी' : 'Assets')} style={{ padding: '2px 4px', background: isAssetHeader ? '#f1f5f9' : 'transparent' }}>
                       {isAssetHeader ? (
                         <input
                           className="bs-input"
