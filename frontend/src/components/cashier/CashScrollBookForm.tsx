@@ -145,8 +145,8 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
     return (
       <tr style={{ background: '#eff6ff', fontWeight: 700 }}>
         <td colSpan={3} style={{ padding: 6 }}>{day.date}</td>
-        <th scope="row" style={{ padding: 6, textAlign: 'left' }}>{label}</th>
-        <td style={{ padding: 6, textAlign: 'right' }}>₹{formatAmount(opening ? day.opening : day.closing)}</td>
+        <th scope="row" style={{ padding: 6, textAlign: 'left', color: '#166534', fontWeight: 700 }}>{label}</th>
+        <td style={{ padding: 6, textAlign: 'right', color: '#166534', fontWeight: 700 }}>₹{formatAmount(opening ? day.opening : day.closing)}</td>
         <td />
       </tr>
     );
