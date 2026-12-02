@@ -95,6 +95,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
   const [uploadingAadhaarBack, setUploadingAadhaarBack] = useState(false);
   const [uploadingPan, setUploadingPan] = useState(false);
   const [alert, setAlert] = useState<{ type: 'success' | 'error' | 'info'; msg: string } | null>(null);
+  const [saveStatus, setSaveStatus] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
   const [docFileNames, setDocFileNames] = useState<{
     aadhaar_front?: string;
     aadhaar_back?: string;
@@ -183,6 +184,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
   const handleInputChange = (field: keyof CustomerCreate, value: unknown) => {
     setForm(prev => ({ ...prev, [field]: value }));
     setAlert(null);
+    setSaveStatus(null);
   };
 
   // Specific formatters & validators
@@ -308,27 +310,28 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
     if (loading || uploadingAadhaarFront || uploadingAadhaarBack || uploadingPan || updatingDocument) return;
 
     if (!form.first_name.trim() || !form.last_name.trim()) {
-      setAlert({ type: 'error', msg: 'First name and Last name are required.' });
+      setSaveStatus({ type: 'error', msg: 'First name and last name are required.' });
       return;
     }
 
     if (form.mobile_no && form.mobile_no !== editingCustomer?.mobile_no && !/^[6-9][0-9]{9}$/.test(form.mobile_no.trim())) {
-      setAlert({ type: 'error', msg: 'Mobile number must be 10 digits and start with 6–9.' });
+      setSaveStatus({ type: 'error', msg: 'Mobile number must be 10 digits and start with 6–9.' });
       return;
     }
 
     if (form.aadhaar_no && form.aadhaar_no !== editingCustomer?.aadhaar_no && !/^[2-9][0-9]{11}$/.test(form.aadhaar_no.trim())) {
-      setAlert({ type: 'error', msg: 'Aadhaar number must be 12 digits and start with 2–9.' });
+      setSaveStatus({ type: 'error', msg: 'Aadhaar number must be 12 digits and start with 2–9.' });
       return;
     }
 
     const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
     if (form.pan_no && form.pan_no !== editingCustomer?.pan_no && !panRegex.test(form.pan_no.trim())) {
-      setAlert({ type: 'error', msg: 'PAN number must follow format 5 Letters + 4 Digits + 1 Letter (e.g. ABCDE1234F).' });
+      setSaveStatus({ type: 'error', msg: 'PAN number must follow format 5 Letters + 4 Digits + 1 Letter (e.g. ABCDE1234F).' });
       return;
     }
 
     setLoading(true);
+    setSaveStatus(null);
     try {
       const payload = { ...form };
       for (const docType of Object.keys(DOCUMENT_FIELDS) as DocumentType[]) {
@@ -346,20 +349,19 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
       }
       const customer = editingId ? await updateCustomer(editingId, payload) : await createCustomer(payload);
       handleReset();
-      setAlert({ type: 'success', msg: editingId
+      setSaveStatus({ type: 'success', msg: editingId
         ? (lang === 'mr' ? `ग्राहक खाते ${customer.customer_id} अद्ययावत केले.` : `Savings account ${customer.customer_id} updated successfully.`)
         : (lang === 'mr' ? `बचत खाते अर्ज तयार झाला. ग्राहक आयडी: ${customer.customer_id}` : `Savings account application created. Customer ID: ${customer.customer_id}`) });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       loadCustomers();
     } catch (error) {
-      setAlert({ type: 'error', msg: customerError(error, 'Could not save the savings account application') });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setSaveStatus({ type: 'error', msg: customerError(error, 'Could not save the savings account application') });
     } finally {
       setLoading(false);
     }
   };
 
   const handleEdit = (cust: Customer) => {
+    setSaveStatus(null);
     setEditingId(cust.id);
     setEditingCustomer(cust);
     setDocFileNames({});
@@ -390,6 +392,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
     setEditingId(null);
     setEditingCustomer(null);
     setAlert(null);
+    setSaveStatus(null);
     loadNextId();
   };
 
@@ -1425,12 +1428,22 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                   {lang === 'mr' ? 'फॉर्म साफ करा' : 'Clear Form'}
                 </button>
 
-                <button type="submit" className="btn btn-primary btn-lg" disabled={loading || uploadingAadhaarFront || uploadingAadhaarBack || uploadingPan || updatingDocument} style={{ padding: '12px 24px', fontSize: 15, fontWeight: 800 }}>
-                  {loading ? <span className="spinner" /> : <UserPlus size={20} />}
-                  {editingId
-                    ? (lang === 'mr' ? 'ग्राहक बचत खाते अद्ययावत करा' : 'Update Customer Savings Account')
-                    : (lang === 'mr' ? 'ग्राहक बचत खाते नोंदवा' : 'Register Customer Savings Account')}
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, maxWidth: '100%' }}>
+                  <button type="submit" className="btn btn-primary btn-lg" disabled={loading || uploadingAadhaarFront || uploadingAadhaarBack || uploadingPan || updatingDocument} style={{ padding: '12px 24px', fontSize: 15, fontWeight: 800 }}>
+                    {loading ? <span className="spinner" /> : <UserPlus size={20} />}
+                    {editingId
+                      ? (lang === 'mr' ? 'ग्राहक बचत खाते अद्ययावत करा' : 'Update Customer Savings Account')
+                      : (lang === 'mr' ? 'ग्राहक बचत खाते नोंदवा' : 'Register Customer Savings Account')}
+                  </button>
+                  <div role="status" aria-atomic="true">
+                    {saveStatus && (
+                      <div className={`alert alert-${saveStatus.type}`} style={{ margin: 0, padding: '8px 12px' }}>
+                        {saveStatus.type === 'success' ? <CheckCircle size={16} /> : <XCircle size={16} />}
+                        {saveStatus.msg}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
             </form>
