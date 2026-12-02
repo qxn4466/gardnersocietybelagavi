@@ -10,6 +10,7 @@ import { translateToMarathi, getMarathiItem } from '../../utils/translator';
 import { recordSale } from '../../utils/productStore';
 import SearchableCombobox from '../SearchableCombobox';
 import { useProductList } from '../../hooks/useMasterLists';
+import { useShopBillDocument } from '../../hooks/useShopBillDocument';
 
 interface ShopRetailBillFormProps {
   user?: User | null;
@@ -31,11 +32,14 @@ interface RetailBillRow {
 
 const billItems = (bill: ShopRetailBill) => bill.items?.length ? bill.items : [{
   ...bill, product_name: bill.particulars, qty: bill.qty ?? 1,
+  total_amount: bill.total_amount ?? Number(bill.amount) + Number(bill.sgst_amount ?? 0) + Number(bill.cgst_amount ?? 0),
 }];
 const billDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 
+
+const billFilename = (bill: ShopRetailBill) => 'retail-cash-bill-' + bill.bill_no.replace(/[^A-Za-z0-9_-]/g, '_') + '.pdf';
 
 const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = () => {
   const { lang } = useTranslation();
@@ -106,7 +110,8 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = () => {
 
   // Print Modals
   const [showRangePrintModal, setShowRangePrintModal] = useState(false);
-  const [selectedBillForPrint, setSelectedBillForPrint] = useState<ShopRetailBill | null>(null);
+  const billDocument = useShopBillDocument(billFilename);
+  const selectedBillForPrint = billDocument.bill;
 
   const [searchParams] = useSearchParams();
   const editParam = searchParams.get('edit');
@@ -544,9 +549,6 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = () => {
           <button className="btn btn-primary btn-sm" onClick={() => setShowRangePrintModal(true)} style={{ background: '#ea580c', borderColor: '#ea580c' }}>
             <Printer size={14} /> {lang === 'mr' ? 'महिना / कालावधी रजिस्टर प्रिंट करा' : 'Print Month / Range Register'}
           </button>
-          <button className="btn btn-secondary btn-sm" onClick={handleReset}>
-            <Plus size={14} /> {lang === 'mr' ? 'नवीन फॉर्म' : 'New Form'}
-          </button>
         </div>
       </div>
 
@@ -696,7 +698,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = () => {
                           >
                             <FolderPlus size={12} /> {lang === 'mr' ? '+ नवीन वस्तू' : '+ New Item'}
                           </button>
-                                                      <button
+                          <button
                               type="button"
                               className="btn btn-secondary btn-sm"
                               style={{ background: '#fff', fontSize: 11, padding: '3px 8px' }}
@@ -887,20 +889,6 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = () => {
                     </React.Fragment>
                   ))}
 
-                  {/* Add Row Button Row */}
-                                      <tr>
-                      <td colSpan={4} style={{ padding: '10px 16px', background: '#fff7ed', borderTop: '1px dashed #fed7aa', textAlign: 'center' }}>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          style={{ background: '#fff', color: '#c2410c', borderColor: '#fed7aa', fontWeight: 700, padding: '6px 14px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                          onClick={addRow}
-                        >
-                          <Plus size={14} /> {lang === 'mr' ? '+ आणखी एक रोख बिल वस्तू जोडा' : '+ Add Another Retail Bill Item'}
-                        </button>
-                      </td>
-                    </tr>
-
                   {/* Section Header: Summary */}
                   <tr>
                     <td colSpan={4} className="excel-section-row" style={{ background: '#f8fafc', color: '#334155' }}>
@@ -1065,7 +1053,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = () => {
               >
                 <FolderPlus size={14} /> {lang === 'mr' ? 'नवीन वस्तू यादीत जोडा' : 'Add Custom Product'}
               </button>
-                              <button type="button" className="btn btn-secondary btn-sm" onClick={addRow} style={{ background: '#fff' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={addRow} style={{ background: '#fff' }}>
                   <Plus size={14} /> {lang === 'mr' ? 'ओळ जोडा' : 'Add Item Row'}
                 </button>
             </div>
@@ -1346,8 +1334,14 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = () => {
                         <button className="btn btn-secondary btn-sm" onClick={() => handleEdit(row)} style={{ marginRight: 4, padding: '4px 6px', background: '#fef3c7', color: '#92400e', borderColor: '#fde68a' }} title="Edit Bill">
                           <Edit size={13} /> {lang === 'mr' ? 'संपादित' : 'Edit'}
                         </button>
-                        <button className="btn btn-primary btn-sm" onClick={() => setSelectedBillForPrint(row)} style={{ marginRight: 4, padding: '4px 8px', background: '#ea580c', borderColor: '#ea580c' }} title="Print Bill">
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => billDocument.open(row)} disabled={billDocument.downloading}>
+                          <Eye size={13} /> {lang === 'mr' ? 'पहा' : 'View'}
+                        </button>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => billDocument.open(row, 'print')} disabled={billDocument.downloading}>
                           <Printer size={13} /> {lang === 'mr' ? 'प्रिंट' : 'Print'}
+                        </button>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => billDocument.open(row, 'download')} disabled={billDocument.downloading}>
+                          <Download size={13} /> {lang === 'mr' ? 'पीडीएफ डाउनलोड' : 'Download PDF'}
                         </button>
                       </td>
                     </tr>
@@ -1367,18 +1361,22 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = () => {
         }}>
           <div className="modal-content" style={{ background: '#fff', width: '90%', maxWidth: 650, padding: 30, borderRadius: 8, boxShadow: '0 20px 40px rgba(0,0,0,0.3)', maxHeight: '90vh', overflowY: 'auto' }}>
             <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
-              <h4 style={{ fontWeight: 700 }}>Retail Cash Bill Print #{selectedBillForPrint.bill_no}</h4>
+              <h4 style={{ fontWeight: 700 }}>Retail Cash Bill #{selectedBillForPrint.bill_no}</h4>
               <div>
-                <button className="btn btn-primary btn-sm" onClick={() => window.print()} style={{ marginRight: 8, background: '#ea580c', borderColor: '#ea580c' }}>
+                <button className="btn btn-primary btn-sm" onClick={() => billDocument.setAction('print')} disabled={billDocument.downloading} style={{ marginRight: 8, background: '#ea580c', borderColor: '#ea580c' }}>
                   <Printer size={14} /> Print Bill
                 </button>
-                <button className="btn btn-secondary btn-sm" onClick={() => setSelectedBillForPrint(null)}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => billDocument.setAction('download')} disabled={billDocument.downloading} style={{ marginRight: 8 }}>
+                  <Download size={14} /> {billDocument.downloading ? 'Preparing PDF…' : 'Download PDF'}
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={billDocument.close} disabled={billDocument.downloading}>
                   Close
                 </button>
               </div>
             </div>
 
-            <div className="printable-retail-bill" style={{ border: '2px solid #000', padding: 24, fontFamily: 'serif', background: '#fff', color: '#000' }}>
+            {billDocument.downloadError && <div className="alert alert-error no-print" role="alert">{billDocument.downloadError}</div>}
+            <div ref={billDocument.element} className="printable-retail-bill shop-bill-document" style={{ border: '2px solid #000', padding: 24, fontFamily: 'serif', background: '#fff', color: '#000' }}>
               <div style={{ textAlign: 'center', borderBottom: '2px solid #000', paddingBottom: 10, marginBottom: 14 }}>
                 <h3 style={{ fontSize: 16, fontWeight: 'bold', margin: 0, textTransform: 'uppercase' }}>
                   BELGAUM GARDENERS CO-OP PRODUCTION SUPPLY AND SALE SOCIETY LTD.
@@ -1422,6 +1420,14 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = () => {
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr>
+                    <th colSpan={3} style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>Grand Total</th>
+                    <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right', fontWeight: 700 }}>
+                      ₹{billItems(selectedBillForPrint).reduce((sum, item) => sum + safeNum(item.total_amount), 0).toFixed(2)}
+                    </td>
+                  </tr>
+                </tfoot>
               </table>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', fontSize: 12, fontWeight: 'bold', marginTop: 40 }}>

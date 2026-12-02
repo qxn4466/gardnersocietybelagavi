@@ -12,6 +12,7 @@ import { translateToMarathi, getMarathiItem } from '../../utils/translator';
 import { recordSale } from '../../utils/productStore';
 import SearchableCombobox from '../SearchableCombobox';
 import { useProductList } from '../../hooks/useMasterLists';
+import { useShopBillDocument } from '../../hooks/useShopBillDocument';
 
 interface ShopTaxInvoiceFormProps {
   user?: User | null;
@@ -32,10 +33,15 @@ interface TaxInvoiceRow {
   total_amount: number;
 }
 
-const invoiceItems = (invoice: ShopTaxInvoice) => invoice.items?.length ? invoice.items : [invoice];
+const invoiceItems = (invoice: ShopTaxInvoice) => invoice.items?.length ? invoice.items : [{
+  ...invoice,
+  total_amount: invoice.total_amount ?? Number(invoice.amount) + Number(invoice.sgst_amount ?? 0) + Number(invoice.cgst_amount ?? 0),
+}];
 const invoiceDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
 });
+
+const billFilename = (bill: ShopTaxInvoice) => 'shop-tax-invoice-' + bill.invoice_no.replace(/[^A-Za-z0-9_-]/g, '_') + '.pdf';
 
 const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
   const { lang } = useTranslation();
@@ -107,7 +113,8 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
 
   // Print Modals
   const [showRangePrintModal, setShowRangePrintModal] = useState(false);
-  const [selectedInvoiceForPrint, setSelectedInvoiceForPrint] = useState<ShopTaxInvoice | null>(null);
+  const billDocument = useShopBillDocument(billFilename);
+  const selectedInvoiceForPrint = billDocument.bill;
 
   const [searchParams] = useSearchParams();
   const editParam = searchParams.get('edit');
@@ -569,9 +576,6 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
           <button className="btn btn-primary btn-sm" onClick={() => setShowRangePrintModal(true)} style={{ background: '#2563eb', borderColor: '#2563eb' }}>
             <Printer size={14} /> {lang === 'mr' ? 'महिना / कालावधी रजिस्टर प्रिंट करा' : 'Print Month / Range Register'}
           </button>
-          <button className="btn btn-secondary btn-sm" onClick={handleReset}>
-            <Plus size={14} /> {lang === 'mr' ? 'नवीन फॉर्म' : 'New Form'}
-          </button>
         </div>
       </div>
 
@@ -723,7 +727,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                           >
                             <FolderPlus size={12} /> {lang === 'mr' ? '+ नवीन वस्तू' : '+ New Item'}
                           </button>
-                                                      <button
+                          <button
                               type="button"
                               className="btn btn-secondary btn-sm"
                               style={{ background: '#fff', fontSize: 11, padding: '3px 8px' }}
@@ -943,20 +947,6 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                     </React.Fragment>
                   ))}
 
-                  {/* Add Row Button Row */}
-                                      <tr>
-                      <td colSpan={4} style={{ padding: '10px 16px', background: '#eef2ff', borderTop: '1px dashed #a5b4fc', textAlign: 'center' }}>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          style={{ background: '#fff', color: '#4338ca', borderColor: '#a5b4fc', fontWeight: 700, padding: '6px 14px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                          onClick={addRow}
-                        >
-                          <Plus size={14} /> {lang === 'mr' ? '+ आणखी एक इनव्हॉईस वस्तू जोडा' : '+ Add Another Invoice Item'}
-                        </button>
-                      </td>
-                    </tr>
-
                   {/* Section Header: Summary */}
                   <tr>
                     <td colSpan={4} className="excel-section-row" style={{ background: '#f8fafc', color: '#334155' }}>
@@ -1121,7 +1111,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
               >
                 <FolderPlus size={14} /> {lang === 'mr' ? 'नवीन वस्तू यादीत जोडा' : 'Add Custom Product'}
               </button>
-                              <button type="button" className="btn btn-secondary btn-sm" onClick={addRow} style={{ background: '#fff' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={addRow} style={{ background: '#fff' }}>
                   <Plus size={14} /> {lang === 'mr' ? 'ओळ जोडा' : 'Add Item Row'}
                 </button>
             </div>
@@ -1432,8 +1422,14 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                         <button className="btn btn-secondary btn-sm" onClick={() => handleEdit(row)} style={{ marginRight: 4, padding: '4px 6px', background: '#fef3c7', color: '#92400e', borderColor: '#fde68a' }} title="Edit Invoice">
                           <Edit size={13} /> {lang === 'mr' ? 'संपादित' : 'Edit'}
                         </button>
-                        <button className="btn btn-primary btn-sm" onClick={() => setSelectedInvoiceForPrint(row)} style={{ marginRight: 4, padding: '4px 8px', background: '#2563eb', borderColor: '#2563eb' }} title="Print Invoice">
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => billDocument.open(row)} disabled={billDocument.downloading}>
+                          <Eye size={13} /> {lang === 'mr' ? 'पहा' : 'View'}
+                        </button>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => billDocument.open(row, 'print')} disabled={billDocument.downloading}>
                           <Printer size={13} /> {lang === 'mr' ? 'प्रिंट' : 'Print'}
+                        </button>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => billDocument.open(row, 'download')} disabled={billDocument.downloading}>
+                          <Download size={13} /> {lang === 'mr' ? 'पीडीएफ डाउनलोड' : 'Download PDF'}
                         </button>
                       </td>
                     </tr>
@@ -1455,16 +1451,20 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
             <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
               <h4 style={{ fontWeight: 700 }}>Tax Invoice Print #{selectedInvoiceForPrint.invoice_no}</h4>
               <div>
-                <button className="btn btn-primary btn-sm" onClick={() => window.print()} style={{ marginRight: 8, background: '#2563eb', borderColor: '#2563eb' }}>
+                <button className="btn btn-primary btn-sm" onClick={() => billDocument.setAction('print')} disabled={billDocument.downloading} style={{ marginRight: 8, background: '#2563eb', borderColor: '#2563eb' }}>
                   <Printer size={14} /> Print Invoice
                 </button>
-                <button className="btn btn-secondary btn-sm" onClick={() => setSelectedInvoiceForPrint(null)}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => billDocument.setAction('download')} disabled={billDocument.downloading} style={{ marginRight: 8 }}>
+                  <Download size={14} /> {billDocument.downloading ? 'Preparing PDF…' : 'Download PDF'}
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={billDocument.close} disabled={billDocument.downloading}>
                   Close
                 </button>
               </div>
             </div>
 
-            <div className="printable-tax-invoice" style={{ border: '2px solid #000', padding: 24, fontFamily: 'serif', background: '#fff', color: '#000' }}>
+            {billDocument.downloadError && <div className="alert alert-error no-print" role="alert">{billDocument.downloadError}</div>}
+            <div ref={billDocument.element} className="printable-tax-invoice shop-bill-document" style={{ border: '2px solid #000', padding: 24, fontFamily: 'serif', background: '#fff', color: '#000' }}>
               <div style={{ textAlign: 'center', borderBottom: '2px solid #000', paddingBottom: 10, marginBottom: 14 }}>
                 <h3 style={{ fontSize: 16, fontWeight: 'bold', margin: 0, textTransform: 'uppercase' }}>
                   BELGAUM GARDENERS CO-OP PRODUCTION SUPPLY AND SALE SOCIETY LTD.
@@ -1514,6 +1514,14 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                   </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr>
+                    <th colSpan={6} style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>Grand Total</th>
+                    <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right', fontWeight: 700 }}>
+                      ₹{invoiceItems(selectedInvoiceForPrint).reduce((sum, item) => sum + safeNum(item.total_amount), 0).toFixed(2)}
+                    </td>
+                  </tr>
+                </tfoot>
               </table>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', fontSize: 12, fontWeight: 'bold', marginTop: 40 }}>

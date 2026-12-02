@@ -1553,3 +1553,25 @@ body {
   }
 }
 
+@media print {
+  body:has(.shop-bill-document) .app-layout :not(.shop-bill-document, .shop-bill-document *):not(:has(.shop-bill-document)) {
+    display: none !important;
+  }
+
+  body:has(.shop-bill-document) :is(.modal-backdrop, .modal-content):has(.shop-bill-document) {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #fff !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .shop-bill-document tr {
+    break-inside: avoid;
+  }
+}
