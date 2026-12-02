@@ -47,6 +47,7 @@ const DOCUMENT_FIELDS = {
 } as const;
 
 type DocumentType = keyof typeof DOCUMENT_FIELDS;
+const PAN_PATTERN = /^[A-Z0-9]{10}$/;
 
 function customerError(error: unknown, action: string): string {
   if (!isAxiosError(error)) return error instanceof Error ? `${action}: ${error.message}` : action;
@@ -314,19 +315,18 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
       return;
     }
 
-    if (form.mobile_no && form.mobile_no !== editingCustomer?.mobile_no && !/^[6-9][0-9]{9}$/.test(form.mobile_no.trim())) {
-      setSaveStatus({ type: 'error', msg: 'Mobile number must be 10 digits and start with 6–9.' });
+    if (form.mobile_no && form.mobile_no !== editingCustomer?.mobile_no && !/^[0-9]{10}$/.test(form.mobile_no.trim())) {
+      setSaveStatus({ type: 'error', msg: 'Mobile number must contain exactly 10 digits.' });
       return;
     }
 
-    if (form.aadhaar_no && form.aadhaar_no !== editingCustomer?.aadhaar_no && !/^[2-9][0-9]{11}$/.test(form.aadhaar_no.trim())) {
-      setSaveStatus({ type: 'error', msg: 'Aadhaar number must be 12 digits and start with 2–9.' });
+    if (form.aadhaar_no && form.aadhaar_no !== editingCustomer?.aadhaar_no && !/^[0-9]{12}$/.test(form.aadhaar_no.trim())) {
+      setSaveStatus({ type: 'error', msg: 'Aadhaar number must contain exactly 12 digits.' });
       return;
     }
 
-    const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
-    if (form.pan_no && form.pan_no !== editingCustomer?.pan_no && !panRegex.test(form.pan_no.trim())) {
-      setSaveStatus({ type: 'error', msg: 'PAN number must follow format 5 Letters + 4 Digits + 1 Letter (e.g. ABCDE1234F).' });
+    if (form.pan_no && form.pan_no !== editingCustomer?.pan_no && !PAN_PATTERN.test(form.pan_no.trim().toUpperCase())) {
+      setSaveStatus({ type: 'error', msg: 'PAN number must contain exactly 10 characters using letters or digits.' });
       return;
     }
 
@@ -997,8 +997,8 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                                 maxLength={10}
                                 style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 700, textTransform: 'uppercase', height: 38 }}
                               />
-                              <span style={{ fontSize: 10, color: form.pan_no && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(form.pan_no) ? '#b91c1c' : '#64748b', fontWeight: form.pan_no && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(form.pan_no) ? 700 : 400 }}>
-                                {form.pan_no ? (lang === 'mr' ? 'स्वरूप: ५ अक्षरे + ४ अंक + १ अक्षर' : 'Format: 5 Letters + 4 Digits + 1 Letter') : 'ABCDE1234F'}
+                              <span style={{ fontSize: 10, color: form.pan_no && !PAN_PATTERN.test(form.pan_no) ? '#b91c1c' : '#64748b', fontWeight: form.pan_no && !PAN_PATTERN.test(form.pan_no) ? 700 : 400 }}>
+                                {lang === 'mr' ? '१० अक्षरे किंवा अंक' : '10 letters or digits'}
                               </span>
                             </div>
                           </td>
@@ -1353,8 +1353,8 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                           <div style={{ fontSize: 14, fontWeight: 800, color: '#1e293b' }}>
                             {lang === 'mr' ? '३. पॅन कार्ड स्कॅन' : '3. PAN Card Scan'}
                           </div>
-                          <span style={{ fontSize: 11, color: form.pan_no && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(form.pan_no) ? '#b91c1c' : '#64748b', fontWeight: form.pan_no && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(form.pan_no) ? 700 : 500 }}>
-                            {form.pan_no ? (lang === 'mr' ? 'स्वरूप: ५ अक्षरे + ४ अंक + १ अक्षर' : 'Format: 5 Letters + 4 Digits + 1 Letter') : 'ABCDE1234F'}
+                          <span style={{ fontSize: 11, color: form.pan_no && !PAN_PATTERN.test(form.pan_no) ? '#b91c1c' : '#64748b', fontWeight: form.pan_no && !PAN_PATTERN.test(form.pan_no) ? 700 : 500 }}>
+                            {lang === 'mr' ? '१० अक्षरे किंवा अंक' : '10 letters or digits'}
                           </span>
                         </div>
 

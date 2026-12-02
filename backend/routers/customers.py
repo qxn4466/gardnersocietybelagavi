@@ -27,9 +27,9 @@ DOCUMENT_FIELDS = {
 UPLOAD_PATH = re.compile(r"/uploads/(?:aadhaar_front|aadhaar_back|pan)_[0-9a-f]{8}\.[a-zA-Z0-9]+")
 
 IDENTITY_FIELDS = {
-    "mobile_no": ("Mobile number", r"[6-9][0-9]{9}", "must be a 10-digit Indian mobile number starting with 6–9"),
-    "pan_no": ("PAN number", r"[A-Z]{5}[0-9]{4}[A-Z]", "must contain five letters, four digits, and one letter (e.g. ABCDE1234F)"),
-    "aadhaar_no": ("Aadhaar number", r"[2-9][0-9]{11}", "must be 12 digits and start with 2–9"),
+    "mobile_no": ("Mobile number", r"[0-9]{10}", "must contain exactly 10 digits"),
+    "pan_no": ("PAN number", r"[A-Z0-9]{10}", "must contain exactly 10 characters using letters or digits"),
+    "aadhaar_no": ("Aadhaar number", r"[0-9]{12}", "must contain exactly 12 digits"),
 }
 
 
