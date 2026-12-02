@@ -413,6 +413,9 @@ export const reserveShopTaxInvoiceNo = (date: string): Promise<{ invoice_no: str
 export const fetchNextShopRetailBillNo = (date?: string): Promise<{ bill_no: string }> =>
   api.get('/shopkeeper/next-retail-bill-no', { params: { v_date: date } }).then(r => r.data);
 
+export const reserveShopRetailBillNo = (date: string): Promise<{ bill_no: string }> =>
+  api.post('/shopkeeper/retail-bills/reserve', null, { params: { v_date: date } }).then(r => r.data);
+
 // 1. Selling Rate Book
 export const fetchSellingRateEntries = (startDate?: string, endDate?: string): Promise<import('../types').ShopSellingRateEntry[]> =>
   api.get('/shopkeeper/selling-rate-entries', { params: { start_date: startDate, end_date: endDate } }).then(r => r.data);

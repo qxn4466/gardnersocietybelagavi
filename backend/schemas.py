@@ -433,7 +433,7 @@ class ShopRetailBillCreate(BaseModel):
     date: date
     bill_no: Optional[str] = None
     tin_no: Optional[str] = "29540268502"
-    customer_name: str
+    customer_name: str = Field(min_length=1, max_length=250)
     particulars: str
     qty: Optional[Decimal] = Decimal("1.00")
     rate: Decimal = Decimal("0.00")
@@ -446,6 +446,7 @@ class ShopRetailBillCreate(BaseModel):
     seller_signature: Optional[str] = "Seller Signed"
     doc_path: Optional[str] = None
     created_by: Optional[str] = None
+    items: List[ShopTaxInvoiceLine] = Field(default_factory=list, max_length=100)
 
 
 class ShopRetailBillOut(ShopRetailBillCreate):

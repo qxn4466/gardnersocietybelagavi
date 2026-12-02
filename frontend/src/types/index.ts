@@ -609,6 +609,7 @@ export interface ShopTaxInvoiceCreate {
 export interface ShopRetailBill {
   id: number;
   bill_no: string;
+  items?: ShopTaxInvoiceItem[];
   date: string;
   tin_no?: string | null;
   customer_name: string;
@@ -631,6 +632,7 @@ export interface ShopRetailBill {
 export interface ShopRetailBillCreate {
   date: string;
   bill_no?: string;
+  items?: ShopTaxInvoiceItem[];
   tin_no?: string;
   customer_name: string;
   particulars: string;
@@ -644,7 +646,7 @@ export interface ShopRetailBillCreate {
   cgst_amount?: number;
   total_amount?: number;
   seller_signature?: string;
-  doc_path?: string;
+  doc_path?: string | null;
   created_by?: string;
 }
 

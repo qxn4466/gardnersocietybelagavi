@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Printer, Save, Plus, Trash2, Edit, CheckCircle2, AlertCircle, Calendar, Search, ShoppingCart, X, Languages, Check, FolderPlus, Loader2, Table, List } from 'lucide-react';
-import { createShopRetailBill, updateShopRetailBill, fetchShopRetailBills, deleteShopRetailBill } from '../../api/client';
-import type { ShopRetailBill, User } from '../../types';
+import { shopBillError } from '../../utils/shopBillError';
+import { Printer, Save, Plus, Trash2, Edit, CheckCircle2, AlertCircle, Calendar, Search, ShoppingCart, X, Languages, Check, FolderPlus, Eye, Download, Loader2, Table, List } from 'lucide-react';
+import { createShopRetailBill, updateShopRetailBill, fetchShopRetailBills, reserveShopRetailBillNo, uploadTransactionAttachment, getFileUrl } from '../../api/client';
+import type { ShopRetailBill, ShopRetailBillCreate, User } from '../../types';
 import { PESTICIDE_PRODUCT_LIST } from '../../types';
 import { useTranslation } from '../../hooks/useTranslation';
 import { translateToMarathi, getMarathiItem } from '../../utils/translator';
@@ -28,10 +29,18 @@ interface RetailBillRow {
   total_amount: number;
 }
 
-const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
+const billItems = (bill: ShopRetailBill) => bill.items?.length ? bill.items : [{
+  ...bill, product_name: bill.particulars, qty: bill.qty ?? 1,
+}];
+const billDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+
+const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = () => {
   const { lang } = useTranslation();
-  const today = new Date().toISOString().split('T')[0];
-  const firstDay = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
+  const today = billDay.format(new Date());
+  const firstDay = `${today.slice(0, 7)}-01`;
 
   const [editingId, setEditingId] = useState<number | null>(null);
 
@@ -39,6 +48,18 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
   const [billNo, setBillNo] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [docPath, setDocPath] = useState('');
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [localDocUrl, setLocalDocUrl] = useState('');
+  const attachmentInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!docFile) { setLocalDocUrl(''); return; }
+    const url = URL.createObjectURL(docFile);
+    setLocalDocUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [docFile]);
+  const [generating, setGenerating] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [viewMode, setViewMode] = useState<'excel' | 'vertical'>(() => {
     return (localStorage.getItem('bgs_shop_retail_view_mode') as 'excel' | 'vertical') || 'excel';
@@ -61,18 +82,6 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
 
   // Dynamically manageable products list
   const { productList, addProduct } = useProductList();
-
-  const handleAddNewProduct = (index: number) => {
-    const newProd = window.prompt(
-      lang === 'mr'
-        ? 'नवीन उत्पादनाचे नाव प्रविष्ट करा (उदा. Tata Fungicide, Urea 50kg):'
-        : 'Enter new product name (e.g. Tata Fungicide, Urea 50kg):'
-    );
-    if (newProd && newProd.trim()) {
-      void addProduct(newProd.trim());
-      updateRow(index, 'particulars', newProd.trim());
-    }
-  };
 
   // Multi-item addable grid rows with SGST & CGST
   const [items, setItems] = useState<RetailBillRow[]>([
@@ -105,18 +114,12 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
 
   useEffect(() => {
     loadHistory();
-    setBillNo(`SRB-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
   }, [startDate, endDate, editParam]);
 
   useEffect(() => {
     if (editParam && history.length > 0 && loadedEditRef.current !== editParam) {
-      const numericId = parseInt(editParam);
-      const match = history.find(h =>
-        h.id === numericId ||
-        h.bill_no === editParam ||
-        (h.bill_no && editParam.includes(h.bill_no)) ||
-        (h.bill_no && h.bill_no.includes(editParam))
-      );
+      const match = history.find(h => h.bill_no === editParam || `SRB-${h.bill_no}` === editParam)
+        ?? history.find(h => String(h.id) === editParam);
       if (match) {
         loadedEditRef.current = editParam;
         handleEdit(match);
@@ -158,22 +161,39 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
     setItems(updated);
   };
 
-  const addRow = () => {
-    setItems([
-      ...items,
-      {
-        id: Date.now().toString(),
-        particulars: PESTICIDE_PRODUCT_LIST[0],
-        qty: 1,
-        rate: 0,
-        amount: 0,
-        sgst_rate: 9,
-        sgst_amount: 0,
-        cgst_rate: 9,
-        cgst_amount: 0,
-        total_amount: 0,
-      }
-    ]);
+  const newItem = (productName: string): RetailBillRow => ({
+    id: crypto.randomUUID(), particulars: productName,
+    qty: 1, rate: 0, amount: 0, sgst_rate: 9, sgst_amount: 0, cgst_rate: 9, cgst_amount: 0, total_amount: 0,
+  });
+
+  const addRow = () => setItems(previous => [...previous, newItem(PESTICIDE_PRODUCT_LIST[0])]);
+
+  const addBillProduct = async (name: string, rowId?: string) => {
+    const result = await addProduct(name);
+    if (!result.ok) {
+      setMsg({ type: 'error', text: shopBillError(result.error, 'Could not add the product') });
+      return;
+    }
+    if (rowId) {
+      setItems(previous => previous.map(item =>
+        item.id === rowId && item.particulars.trim().toLowerCase() === name.trim().toLowerCase()
+          ? { ...item, particulars: result.name }
+          : item
+      ));
+    } else {
+      setItems(previous => {
+        const blank = previous.find(item => !item.rate && (!item.particulars || item.particulars === PESTICIDE_PRODUCT_LIST[0]));
+        return blank
+          ? previous.map(item => item.id === blank.id ? { ...item, particulars: result.name } : item)
+          : [...previous, newItem(result.name)];
+      });
+    }
+    setMsg(null);
+  };
+
+  const promptForProduct = () => {
+    const name = window.prompt(lang === 'mr' ? 'नवीन उत्पादनाचे नाव प्रविष्ट करा:' : 'Enter the new product name:');
+    if (name?.trim()) void addBillProduct(name.trim());
   };
 
   const removeRow = (index: number) => {
@@ -187,9 +207,18 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
   const grandTotalAmount = items.reduce((s, r) => s + (r.total_amount || (r.amount + (r.sgst_amount || 0) + (r.cgst_amount || 0))), 0);
 
   const handleReset = () => {
+    if (generating || loading) return;
+    resetInvoice();
+  };
+
+  const resetInvoice = () => {
     setEditingId(null);
     setDate(today);
-    setBillNo(`SRB-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
+    setBillNo('');
+    setDocPath('');
+    setDocFile(null);
+    if (attachmentInput.current) attachmentInput.current.value = '';
+    setSaveStatus(null);
     setCustomerName('');
     setItems([
       {
@@ -208,32 +237,27 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
     setMsg(null);
   };
 
-  const handleEdit = (bill: ShopRetailBill) => {
-    setEditingId(bill.id);
-    setDate(bill.date);
-    setBillNo(bill.bill_no);
-    setCustomerName(bill.customer_name);
-    const baseAmt = safeNum(bill.amount);
-    const sgstPct = safeNum(bill.sgst_rate) || 9;
-    const sgstAmt = safeNum(bill.sgst_amount) || ((baseAmt * sgstPct) / 100);
-    const cgstPct = safeNum(bill.cgst_rate) || 9;
-    const cgstAmt = safeNum(bill.cgst_amount) || ((baseAmt * cgstPct) / 100);
-    const totAmt = safeNum(bill.total_amount) || (baseAmt + sgstAmt + cgstAmt);
-
-    setItems([
-      {
-        id: bill.id.toString(),
-        particulars: bill.particulars || PESTICIDE_PRODUCT_LIST[0],
-        qty: safeNum(bill.qty) || 1,
-        rate: safeNum(bill.rate),
-        amount: baseAmt,
-        sgst_rate: sgstPct,
-        sgst_amount: sgstAmt,
-        cgst_rate: cgstPct,
-        cgst_amount: cgstAmt,
-        total_amount: totAmt,
-      }
-    ]);
+  const handleEdit = (inv: ShopRetailBill) => {
+    setEditingId(inv.id);
+    setDate(inv.date);
+    setBillNo(inv.bill_no);
+    setCustomerName(inv.customer_name);
+    setSaveStatus(null);
+    setDocPath(inv.doc_path || '');
+    setDocFile(null);
+    if (attachmentInput.current) attachmentInput.current.value = '';
+    setItems(billItems(inv).map((item, index) => ({
+      id: `${inv.id}-${index}`,
+      particulars: item.product_name,
+      qty: safeNum(item.qty),
+      rate: safeNum(item.rate),
+      amount: safeNum(item.amount ?? Number(item.qty) * Number(item.rate)),
+      sgst_rate: safeNum(item.sgst_rate ?? 9),
+      sgst_amount: safeNum(item.sgst_amount),
+      cgst_rate: safeNum(item.cgst_rate ?? 9),
+      cgst_amount: safeNum(item.cgst_amount),
+      total_amount: safeNum(item.total_amount ?? item.amount),
+    })));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -273,92 +297,178 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customerName.trim()) {
-      setMsg({ type: 'error', text: lang === 'mr' ? 'कृपया ग्राहकाचे नाव प्रविष्ट करा.' : 'Please enter Customer Name.' });
+  const handleGenerate = async () => {
+    if (editingId || generating || loading || !date) return;
+    setGenerating(true);
+    setSaveStatus(null);
+    try {
+      const reserved = await reserveShopRetailBillNo(date);
+      setBillNo(reserved.bill_no);
+    } catch (error) {
+      setSaveStatus({ type: 'error', text: shopBillError(error, 'Could not generate bill number') });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const changeBillDate = (value: string) => {
+    setDate(value);
+    if (!editingId) setBillNo('');
+    setSaveStatus(null);
+  };
+
+  const changeCustomerName = (value: string) => {
+    setCustomerName(value);
+    setSaveStatus(null);
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (loading || generating) return;
+    if (!date) {
+      setSaveStatus({ type: 'error', text: lang === 'mr' ? 'कृपया दिनांक निवडा.' : 'Select the bill date.' });
       return;
     }
-    if (grandTotalAmount <= 0) {
-      setMsg({ type: 'error', text: lang === 'mr' ? 'कृपया प्रमाण व दर प्रविष्ट करा.' : 'Please enter valid Qty and Rate for items.' });
+    if (!customerName.trim()) {
+      setSaveStatus({ type: 'error', text: lang === 'mr' ? 'कृपया ग्राहकाचे नाव प्रविष्ट करा.' : 'Enter the customer name.' });
+      return;
+    }
+    if (!editingId && !billNo) {
+      setSaveStatus({ type: 'error', text: lang === 'mr' ? 'जतन करण्यापूर्वी क्रमांक तयार करा.' : 'Click Generate to get an bill number before saving.' });
+      return;
+    }
+    const invalidItem = items.findIndex(item => !item.particulars.trim() || Number(item.qty) <= 0 || Number(item.rate) <= 0);
+    if (invalidItem !== -1) {
+      setSaveStatus({ type: 'error', text: lang === 'mr'
+        ? `वस्तू ${invalidItem + 1}: नाव, प्रमाण आणि दर भरा.`
+        : `Item ${invalidItem + 1}: enter a product name, quantity and rate greater than zero.` });
       return;
     }
 
     setLoading(true);
-    setMsg(null);
+    setSaveStatus(null);
     try {
-      if (editingId) {
-        const item = items[0];
-        await updateShopRetailBill(editingId, {
-          date,
-          bill_no: billNo,
-          customer_name: customerName.trim(),
-          particulars: item.particulars,
-          qty: Number(item.qty) || 1,
-          rate: Number(item.rate) || 0,
-          amount: item.amount,
-          sgst_rate: item.sgst_rate,
-          sgst_amount: item.sgst_amount,
-          cgst_rate: item.cgst_rate,
-          cgst_amount: item.cgst_amount,
-          total_amount: item.total_amount,
-          created_by: user?.username || 'shopkeeper',
-        });
-        setMsg({
-          type: 'success',
-          text: lang === 'mr' ? 'किरकोळ रोख बिल अपडेट केले!' : 'Retail cash bill updated successfully!'
-        });
-      } else {
-        for (const item of items) {
-          if (item.total_amount > 0 || item.amount > 0) {
-            await createShopRetailBill({
-              date,
-              bill_no: billNo,
-              customer_name: customerName.trim(),
-              particulars: item.particulars,
-              qty: Number(item.qty) || 1,
-              rate: Number(item.rate) || 0,
-              amount: item.amount,
-              sgst_rate: item.sgst_rate,
-              sgst_amount: item.sgst_amount,
-              cgst_rate: item.cgst_rate,
-              cgst_amount: item.cgst_amount,
-              total_amount: item.total_amount,
-              created_by: user?.username || 'shopkeeper',
-            });
-            recordSale(item.particulars, Number(item.qty) || 1, Number(item.rate) || 0, date);
-          }
-        }
-        setMsg({
-          type: 'success',
-          text: (lang === 'mr' ? 'किरकोळ रोख बिल जतन केले!' : 'Retail Cash Bill saved successfully!') +
-            (lang === 'mr' ? ' (ऑटो-कीटकनाशके नोंदवहीत जोडली गेली)' : ' (Auto-posted to Pesticide Register if applicable)')
-        });
+      const attachment = docFile ? (await uploadTransactionAttachment(docFile)).filepath : docPath;
+      if (docFile) {
+        setDocPath(attachment);
+        setDocFile(null);
       }
-
-      loadHistory();
-      handleReset();
-    } catch {
-      setMsg({ type: 'error', text: lang === 'mr' ? 'रोख बिल जतन करताना त्रुटी आली.' : 'Error saving shop retail bill.' });
+      const payload: ShopRetailBillCreate = {
+        date, bill_no: billNo, customer_name: customerName.trim(),
+        particulars: items[0].particulars,
+        doc_path: attachment || null,
+        items: items.map(item => ({
+          product_name: item.particulars.trim(),
+          qty: Number(item.qty),
+          rate: Number(item.rate),
+          sgst_rate: Number(item.sgst_rate),
+          cgst_rate: Number(item.cgst_rate),
+        })),
+      };
+      const saved = editingId
+        ? await updateShopRetailBill(editingId, payload)
+        : await createShopRetailBill(payload);
+      if (!editingId) {
+        for (const item of items) {
+          try { recordSale(item.particulars, Number(item.qty), Number(item.rate), date); }
+          catch { /* The invoice and server stock changes are already saved. */ }
+        }
+      }
+      setHistory(previous => [saved, ...previous.filter(invoice => invoice.id !== saved.id)]);
+      setStartDate(previous => previous && saved.date < previous ? saved.date : previous);
+      setEndDate(previous => previous && saved.date > previous ? saved.date : previous);
+      setSearchTerm('');
+      resetInvoice();
+      setSaveStatus({ type: 'success', text: lang === 'mr'
+        ? `किरकोळ रोख बिल ${saved.bill_no} जतन झाला.`
+        : `Retail Cash Bill ${saved.bill_no} saved successfully.` });
+    } catch (error) {
+      setSaveStatus({ type: 'error', text: shopBillError(error, 'Could not save the retail cash bill') });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm(lang === 'mr' ? 'तुम्हाला हे रोख बिल हटवायचे आहे का?' : 'Are you sure you want to delete this retail cash bill?')) return;
+  const billNumberField = (
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <input type="text" className="form-input" style={{ width: 175, fontWeight: 700, color: '#2563eb' }}
+        aria-label={lang === 'mr' ? 'इनव्हॉईस क्रमांक' : 'Invoice number'} value={billNo} readOnly
+        placeholder={lang === 'mr' ? 'क्रमांक तयार करा' : 'Click Generate'} />
+      {!editingId && <button type="button" className="btn btn-secondary" onClick={handleGenerate} disabled={generating || loading || !date || !!billNo}>
+        {generating ? (lang === 'mr' ? 'तयार होत आहे…' : 'Generating…') : (lang === 'mr' ? 'क्रमांक तयार करा' : 'Generate')}
+      </button>}
+    </div>
+  );
+
+  const submitStatus = (
+    <div role="status" aria-atomic="true">
+      {saveStatus && (
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, overflowWrap: 'anywhere',
+          color: saveStatus.type === 'success' ? '#15803d' : '#b91c1c',
+        }}>
+          {saveStatus.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+          {saveStatus.text}
+        </div>
+      )}
+    </div>
+  );
+
+  const downloadAttachment = async (url: string, filename: string) => {
     try {
-      await deleteShopRetailBill(id);
-      loadHistory();
-    } catch {
-      // ignore
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      setSaveStatus({ type: 'error', text: shopBillError(error, 'Could not download the attachment') });
     }
   };
+
+  const attachmentControls = (url: string, filename: string) => (
+    <>
+      <a href={url} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
+        <Eye size={13} /> {lang === 'mr' ? 'पहा' : 'View'}
+      </a>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={() => void downloadAttachment(url, filename)}>
+        <Download size={13} /> {lang === 'mr' ? 'डाउनलोड' : 'Download'}
+      </button>
+    </>
+  );
+
+  const attachmentField = (
+    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+      <input ref={attachmentInput} type="file" accept="image/*,.pdf" className="form-input"
+        aria-label={lang === 'mr' ? 'कागदपत्र निवडा' : 'Choose attachment'} disabled={loading}
+        style={{ width: 'auto', maxWidth: '100%' }} onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          if (file) setDocFile(file);
+        }} />
+      {(docFile || docPath) && (
+        <>
+          <span style={{ overflowWrap: 'anywhere' }}>{docFile?.name || docPath.split('/').pop()}</span>
+          {(!docFile || localDocUrl) && attachmentControls(docFile ? localDocUrl : getFileUrl(docPath), docFile?.name || docPath.split('/').pop() || 'document')}
+          <button type="button" className="btn btn-danger btn-sm" disabled={loading} onClick={() => {
+            setDocFile(null);
+            setDocPath('');
+            setSaveStatus(null);
+            if (attachmentInput.current) attachmentInput.current.value = '';
+          }}>
+            <Trash2 size={13} /> {lang === 'mr' ? 'कागदपत्र हटवा' : 'Delete attachment'}
+          </button>
+        </>
+      )}
+    </div>
+  );
 
   const filteredHistory = history.filter(row =>
     row.bill_no.toLowerCase().includes(searchTerm.toLowerCase()) ||
     row.customer_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    row.particulars.toLowerCase().includes(searchTerm.toLowerCase())
+    billItems(row).some(item => item.product_name.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
   return (
@@ -472,7 +582,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
       )}
 
       {/* Entry Form */}
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} noValidate>
         {/* ═══════════════════════════════════════════════════════════════ */}
         {/* MODE 1: EXCEL SPREADSHEET GRID VIEW (Vertically Aligned)       */}
         {/* ═══════════════════════════════════════════════════════════════ */}
@@ -512,14 +622,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                       <span className="required" style={{ color: '#dc2626', fontWeight: 800 }}>*</span>
                     </td>
                     <td className="excel-col-input">
-                      <input
-                        type="text"
-                        className="form-input"
-                        style={{ maxWidth: 280, height: 38, fontWeight: 700, color: '#ea580c' }}
-                        value={billNo}
-                        onChange={e => setBillNo(e.target.value)}
-                        required
-                      />
+                      {billNumberField}
                     </td>
                     <td className="excel-col-tools">
                       <span style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>{billNo}</span>
@@ -538,7 +641,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         type="date"
                         className="form-input"
                         value={date}
-                        onChange={e => setDate(e.target.value)}
+                        disabled={generating || loading} onChange={e => changeBillDate(e.target.value)}
                         required
                         style={{ maxWidth: 260, height: 38 }}
                       />
@@ -561,7 +664,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         className="form-input"
                         placeholder={lang === 'mr' ? 'ग्राहकाचे नाव प्रविष्ट करा' : 'Customer name'}
                         value={customerName}
-                        onChange={e => setCustomerName(e.target.value)}
+                        onChange={e => changeCustomerName(e.target.value)}
                         required
                         style={{ maxWidth: 420, height: 38 }}
                       />
@@ -589,23 +692,11 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                             type="button"
                             className="btn btn-secondary btn-sm"
                             style={{ background: '#fff', color: '#9a3412', borderColor: '#fed7aa', fontSize: 11, padding: '3px 8px' }}
-                            onClick={() => {
-                              const newProd = window.prompt(
-                                lang === 'mr' ? 'यादीत जोडण्यासाठी नवीन उत्पादनाचे नाव प्रविष्ट करा:' : 'Enter new product name to add to master dropdown:'
-                              );
-                              if (newProd && newProd.trim()) {
-                                void addProduct(newProd.trim());
-                                setMsg({
-                                  type: 'success',
-                                  text: (lang === 'mr' ? 'नवीन उत्पादन यादीत जोडले: ' : 'New product added: ') + newProd.trim()
-                                });
-                              }
-                            }}
+                            onClick={promptForProduct}
                           >
                             <FolderPlus size={12} /> {lang === 'mr' ? '+ नवीन वस्तू' : '+ New Item'}
                           </button>
-                          {!editingId && (
-                            <button
+                                                      <button
                               type="button"
                               className="btn btn-secondary btn-sm"
                               style={{ background: '#fff', fontSize: 11, padding: '3px 8px' }}
@@ -613,7 +704,6 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                             >
                               <Plus size={12} /> {lang === 'mr' ? '+ ओळ जोडा' : '+ Add Row'}
                             </button>
-                          )}
                         </div>
                       </div>
                     </td>
@@ -646,7 +736,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                           </div>
                         </td>
                         <td className="excel-col-tools" style={{ background: '#fff7ed' }}>
-                          {items.length > 1 && !editingId && (
+                          {items.length > 1 && (
                             <button
                               type="button"
                               className="btn btn-danger btn-sm"
@@ -672,9 +762,8 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                             value={row.particulars}
                             onChange={val => updateRow(idx, 'particulars', val)}
                             options={productList}
-                            onAddNewOption={newProd => {
-                              void addProduct(newProd);
-                            }}
+                            onAddNewOption={name => void addBillProduct(name, row.id)}
+                        showAllOnOpen
                             lang={lang}
                           />
                         </td>
@@ -799,8 +888,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                   ))}
 
                   {/* Add Row Button Row */}
-                  {!editingId && (
-                    <tr>
+                                      <tr>
                       <td colSpan={4} style={{ padding: '10px 16px', background: '#fff7ed', borderTop: '1px dashed #fed7aa', textAlign: 'center' }}>
                         <button
                           type="button"
@@ -812,7 +900,6 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         </button>
                       </td>
                     </tr>
-                  )}
 
                   {/* Section Header: Summary */}
                   <tr>
@@ -894,23 +981,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                       <span>{lang === 'mr' ? 'कागदपत्र / पावती स्कॅन / अपलोड' : 'Document Attachment / Scan'}</span>
                     </td>
                     <td className="excel-col-input">
-                      <input
-                        type="file"
-                        accept="image/*,.pdf"
-                        className="form-input"
-                        style={{ maxWidth: 320, padding: '3px 6px', fontSize: 12 }}
-                        onChange={e => {
-                          const file = e.target.files?.[0];
-                          if (file) setDocPath(file.name);
-                        }}
-                      />
-                    </td>
-                    <td className="excel-col-tools">
-                      {docPath ? (
-                        <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 600 }}>Attached: {docPath}</span>
-                      ) : (
-                        <span style={{ fontSize: 11, color: '#94a3b8' }}>Optional image or PDF</span>
-                      )}
+                      {attachmentField}
                     </td>
                   </tr>
 
@@ -921,6 +992,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         <button type="submit" className="btn btn-primary" disabled={loading} style={{ background: '#ea580c', borderColor: '#ea580c' }}>
                           <Save size={16} /> {loading ? (lang === 'mr' ? 'जतन होत आहे...' : 'Saving...') : (editingId ? (lang === 'mr' ? 'अपडेट करा' : 'Update Bill') : (lang === 'mr' ? 'रोख बिल जतन करा' : 'Save Retail Bill'))}
                         </button>
+          {submitStatus}
                         <button
                           type="button"
                           className="btn btn-secondary"
@@ -959,11 +1031,11 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
             <div className="form-grid-4" style={{ marginBottom: 16 }}>
           <div className="form-group">
             <label className="form-label">{lang === 'mr' ? 'रोख बिल क्र. (Bill No)' : 'Retail Bill No.'}</label>
-            <input type="text" className="form-input" style={{ fontWeight: 700, color: '#ea580c' }} value={billNo} onChange={e => setBillNo(e.target.value)} required />
+            {billNumberField}
           </div>
           <div className="form-group">
             <label className="form-label">{lang === 'mr' ? 'दिनांक (Date)' : 'Date'}</label>
-            <input type="date" className="form-input" value={date} onChange={e => setDate(e.target.value)} required />
+            <input type="date" className="form-input" value={date} disabled={generating || loading} onChange={e => changeBillDate(e.target.value)} required />
           </div>
           <div className="form-group" style={{ gridColumn: 'span 2' }}>
             <label className="form-label">{lang === 'mr' ? 'ग्राहक नाव (Customer Name)' : 'Customer Name'}</label>
@@ -972,7 +1044,7 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
               className="form-input"
               placeholder={lang === 'mr' ? 'ग्राहकाचे नाव प्रविष्ट करा' : 'Customer name'}
               value={customerName}
-              onChange={e => setCustomerName(e.target.value)}
+              onChange={e => changeCustomerName(e.target.value)}
               required
             />
           </div>
@@ -989,28 +1061,13 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                 type="button"
                 className="btn btn-secondary btn-sm"
                 style={{ background: '#fff', color: '#c2410c', borderColor: '#fdba74', fontWeight: 600 }}
-                onClick={() => {
-                  const newProd = window.prompt(
-                    lang === 'mr'
-                      ? 'यादीत जोडण्यासाठी नवीन उत्पादनाचे नाव प्रविष्ट करा:'
-                      : 'Enter new product name to add to master list:'
-                  );
-                  if (newProd && newProd.trim()) {
-                    void addProduct(newProd.trim());
-                    setMsg({
-                      type: 'success',
-                      text: (lang === 'mr' ? 'नवीन उत्पादन यादीत जोडले: ' : 'New product added to master dropdown: ') + newProd.trim()
-                    });
-                  }
-                }}
+                onClick={promptForProduct}
               >
                 <FolderPlus size={14} /> {lang === 'mr' ? 'नवीन वस्तू यादीत जोडा' : 'Add Custom Product'}
               </button>
-              {!editingId && (
-                <button type="button" className="btn btn-secondary btn-sm" onClick={addRow} style={{ background: '#fff' }}>
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={addRow} style={{ background: '#fff' }}>
                   <Plus size={14} /> {lang === 'mr' ? 'ओळ जोडा' : 'Add Item Row'}
                 </button>
-              )}
             </div>
           </div>
 
@@ -1038,9 +1095,8 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         value={row.particulars}
                         onChange={val => updateRow(idx, 'particulars', val)}
                         options={productList}
-                        onAddNewOption={newProd => {
-                          void addProduct(newProd);
-                        }}
+                        onAddNewOption={name => void addBillProduct(name, row.id)}
+                        showAllOnOpen
                         lang={lang}
                       />
                     </td>
@@ -1098,15 +1154,15 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         title="Save Row & Product"
                         onClick={() => {
                           if (row.particulars.trim()) {
-                            void addProduct(row.particulars.trim());
+                            void addBillProduct(row.particulars.trim(), row.id);
                           }
                           updateRow(idx, 'isCustomText', false);
                         }}
                       >
                         <Save size={12} />
                       </button>
-                      {items.length > 1 && !editingId && (
-                        <button type="button" className="btn btn-danger btn-sm" style={{ padding: '4px 6px' }} title="Delete Row" onClick={() => removeRow(idx)}>
+                      {items.length > 1 && (
+                        <button type="button" className="btn btn-danger btn-sm" style={{ padding: '4px 6px' }} title="Remove row" aria-label="Remove row" onClick={() => removeRow(idx)}>
                           <Trash2 size={12} />
                         </button>
                       )}
@@ -1133,23 +1189,14 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
           <label style={{ fontSize: 13, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
             📷 {lang === 'mr' ? 'कागदपत्र / पावती स्कॅन करा किंवा अपलोड करा:' : 'Scan & Upload Attachment Document:'}
           </label>
-          <input
-            type="file"
-            accept="image/*,.pdf"
-            className="form-input"
-            style={{ width: 'auto', padding: '3px 6px', fontSize: 12 }}
-            onChange={e => {
-              const file = e.target.files?.[0];
-              if (file) setDocPath(file.name);
-            }}
-          />
-          {docPath && <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 600 }}>Attached: {docPath}</span>}
+          {attachmentField}
         </div>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
           <button type="submit" className="btn btn-primary" disabled={loading} style={{ background: '#ea580c', borderColor: '#ea580c' }}>
             <Save size={16} /> {loading ? (lang === 'mr' ? 'जतन होत आहे...' : 'Saving...') : (editingId ? (lang === 'mr' ? 'अपडेट करा' : 'Update Bill') : (lang === 'mr' ? 'रोख बिल जतन करा' : 'Save Retail Bill'))}
           </button>
+          {submitStatus}
           <button
             type="button"
             className="btn btn-secondary"
@@ -1177,7 +1224,8 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
       </form>
 
       {/* Date Range Filter Bar & Search Input Bar */}
-      <div style={{ marginTop: 30, borderTop: '1px solid var(--border-subtle)', paddingTop: 20 }}>
+      <div aria-label="Retail Cash Bill Records" style={{ marginTop: 30, borderTop: '1px solid var(--border-subtle)', paddingTop: 20 }}>
+        <h4 style={{ marginBottom: 12 }}>{lang === 'mr' ? 'किरकोळ रोख बिल नोंदी' : 'Retail Cash Bill Records'}</h4>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 16, background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Calendar size={16} color="#ea580c" />
@@ -1265,7 +1313,8 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                   };
                   const baseAmt = safeNum(row.amount);
                   const rate = safeNum(row.rate);
-                  const qty = safeNum(row.qty || (rate > 0 ? baseAmt / rate : 1));
+                  const lines = billItems(row);
+                  const qty = lines.reduce((sum, item) => sum + safeNum(item.qty), 0);
 
                   const sgstAmt = safeNum(row.sgst_amount || ((baseAmt * (row.sgst_rate ?? 9)) / 100));
                   const cgstAmt = safeNum(row.cgst_amount || ((baseAmt * (row.cgst_rate ?? 9)) / 100));
@@ -1276,19 +1325,19 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                       <td style={{ textAlign: 'left', padding: '8px 6px', fontWeight: 600 }}>{row.bill_no}</td>
                       <td style={{ textAlign: 'left', padding: '8px 6px', whiteSpace: 'nowrap' }}>{row.date}</td>
                       <td style={{ textAlign: 'left', padding: '8px 6px', fontWeight: 600 }}>{row.customer_name}</td>
-                      <td style={{ textAlign: 'left', padding: '8px 6px' }}>{lang === 'mr' ? getMarathiItem(row.particulars) : row.particulars}</td>
+                      <td style={{ textAlign: 'left', padding: '8px 6px' }}>
+                        {lines.map((item, index) => <div key={index}>{lang === 'mr' ? getMarathiItem(item.product_name) : item.product_name}</div>)}
+                      </td>
                       <td style={{ textAlign: 'center', padding: '8px 6px', fontWeight: 600, color: '#475569' }}>{row.pack_size || '1 Ltr / Pkt'}</td>
                       <td style={{ textAlign: 'right', padding: '8px 6px', fontFamily: 'monospace', fontWeight: 600 }}>{qty}</td>
-                      <td style={{ textAlign: 'right', padding: '8px 6px', fontFamily: 'monospace' }}>₹{rate.toFixed(2)}</td>
+                      <td style={{ textAlign: 'right', padding: '8px 6px', fontFamily: 'monospace' }}>{lines.length === 1 ? `₹${rate.toFixed(2)}` : '—'}</td>
                       <td style={{ textAlign: 'right', padding: '8px 6px', fontFamily: 'monospace' }}>₹{baseAmt.toFixed(2)}</td>
                       <td style={{ textAlign: 'right', padding: '8px 6px', fontFamily: 'monospace' }}>₹{sgstAmt.toFixed(2)}</td>
                       <td style={{ textAlign: 'right', padding: '8px 6px', fontFamily: 'monospace' }}>₹{cgstAmt.toFixed(2)}</td>
                       <td style={{ textAlign: 'right', padding: '8px 6px', fontFamily: 'monospace', fontWeight: 700, color: '#ea580c' }}>₹{totAmt.toFixed(2)}</td>
                       <td style={{ textAlign: 'center', padding: '8px 6px' }}>
                         {row.doc_path ? (
-                          <a href={`#`} onClick={(e) => { e.preventDefault(); alert(`Downloading attachment: ${row.doc_path}`); }} className="btn btn-secondary btn-sm" style={{ fontSize: 11, padding: '2px 6px' }}>
-                            📎 Doc
-                          </a>
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{attachmentControls(getFileUrl(row.doc_path), row.doc_path.split('/').pop() || 'document')}</div>
                         ) : (
                           <span style={{ fontSize: 11, color: '#94a3b8' }}>None</span>
                         )}
@@ -1299,9 +1348,6 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         </button>
                         <button className="btn btn-primary btn-sm" onClick={() => setSelectedBillForPrint(row)} style={{ marginRight: 4, padding: '4px 8px', background: '#ea580c', borderColor: '#ea580c' }} title="Print Bill">
                           <Printer size={13} /> {lang === 'mr' ? 'प्रिंट' : 'Print'}
-                        </button>
-                        <button className="btn btn-danger btn-sm" onClick={() => handleDelete(row.id)} style={{ padding: '4px 6px' }}>
-                          <Trash2 size={13} />
                         </button>
                       </td>
                     </tr>
@@ -1367,12 +1413,14 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td style={{ border: '1px solid #000', padding: 6, fontWeight: 'bold' }}>{selectedBillForPrint.particulars}</td>
-                    <td style={{ border: '1px solid #000', padding: 6 }}>{selectedBillForPrint.qty}</td>
-                    <td style={{ border: '1px solid #000', padding: 6 }}>₹{Number(selectedBillForPrint.rate).toFixed(2)}</td>
-                    <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right', fontWeight: 'bold' }}>₹{Number(selectedBillForPrint.amount).toFixed(2)}</td>
-                  </tr>
+                  {billItems(selectedBillForPrint).map((item, index) => (
+                    <tr key={index}>
+                      <td style={{ border: '1px solid #000', padding: 6, fontWeight: 'bold' }}>{item.product_name}</td>
+                      <td style={{ border: '1px solid #000', padding: 6 }}>{item.qty}</td>
+                      <td style={{ border: '1px solid #000', padding: 6 }}>₹{safeNum(item.rate).toFixed(2)}</td>
+                      <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>₹{safeNum(item.total_amount ?? item.amount).toFixed(2)}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
 
@@ -1436,10 +1484,10 @@ const ShopRetailBillForm: React.FC<ShopRetailBillFormProps> = ({ user }) => {
                         <td style={{ border: '1px solid #000', padding: 6 }}>{row.bill_no}</td>
                         <td style={{ border: '1px solid #000', padding: 6 }}>{row.date}</td>
                         <td style={{ border: '1px solid #000', padding: 6 }}>{row.customer_name}</td>
-                        <td style={{ border: '1px solid #000', padding: 6 }}>{row.particulars}</td>
+                        <td style={{ border: '1px solid #000', padding: 6 }}>{billItems(row).map(item => item.product_name).join(', ')}</td>
                         <td style={{ border: '1px solid #000', padding: 6 }}>{row.qty}</td>
                         <td style={{ border: '1px solid #000', padding: 6 }}>₹{Number(row.rate).toFixed(2)}</td>
-                        <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right', fontWeight: 'bold' }}>₹{Number(row.amount).toFixed(2)}</td>
+                        <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right', fontWeight: 'bold' }}>₹{Number(row.total_amount ?? row.amount).toFixed(2)}</td>
                       </tr>
                     ))
                   )}

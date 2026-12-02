@@ -7,10 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
 from sqlalchemy.exc import DataError, IntegrityError
-from numbering import acquire_numbering_lock, ensure_free
+from numbering import acquire_numbering_lock
 from database import get_db
 from routers.auth import require_user
-from models import ShopSellingRateEntry, ShopTaxInvoice, ShopTaxInvoiceReservation, ShopRetailBill, PesticideSaleEntry, PesticideProductMaster, User
+from models import ShopSellingRateEntry, ShopTaxInvoice, ShopTaxInvoiceReservation, ShopRetailBill, ShopRetailBillReservation, PesticideSaleEntry, PesticideProductMaster, User
 from schemas import (
     ShopSellingRateCreate, ShopSellingRateOut,
     ShopTaxInvoiceCreate, ShopTaxInvoiceOut, ShopTaxInvoiceLine,
@@ -163,34 +163,27 @@ def lock_shop_invoice_numbering(db: Session) -> None:
         acquire_numbering_lock(db)
 
 
-def next_shop_invoice_serial(db: Session) -> int:
-    last_reserved = db.query(func.max(ShopTaxInvoiceReservation.serial)).scalar() or 0
-    existing = db.query(ShopTaxInvoice.invoice_no).filter(func.length(ShopTaxInvoice.invoice_no) == 4)
+def next_shop_bill_serial(db: Session, reservation, number_column, label: str) -> int:
+    last_reserved = db.query(func.max(reservation.serial)).scalar() or 0
+    existing = db.query(number_column).filter(func.length(number_column) == 4)
     last_saved = max((int(number) for number, in existing if re.fullmatch(r"[0-9]{4}", number)), default=0)
     serial = max(last_reserved, last_saved) + 1
     if serial > 9999:
-        raise HTTPException(status_code=409, detail="All four-digit Shop Tax Invoice numbers have been issued.")
+        raise HTTPException(status_code=409, detail=f"All four-digit {label} numbers have been issued.")
     return serial
-
-
-def generate_shop_retail_bill_no(db: Session, v_date: date) -> str:
-    year_str = v_date.strftime("%Y")
-    prefix = f"SRB-{year_str}-"
-    count = db.query(ShopRetailBill).filter(ShopRetailBill.bill_no.like(f"{prefix}%")).count()
-    return f"{prefix}{count + 1:04d}"
 
 
 # ─── Numbering Endpoints ─────────────────────────────────────────────────────
 
 @router.get("/next-tax-invoice-no")
 def get_next_tax_invoice_no(v_date: Optional[str] = None, db: Session = Depends(get_db)):
-    return {"invoice_no": f"{next_shop_invoice_serial(db):04d}"}
+    return {"invoice_no": f"{next_shop_bill_serial(db, ShopTaxInvoiceReservation, ShopTaxInvoice.invoice_no, 'Shop Tax Invoice'):04d}"}
 
 
 @router.post("/tax-invoices/reserve")
 def reserve_shop_tax_invoice(v_date: date, db: Session = Depends(get_db), user: User = Depends(require_user)):
     lock_shop_invoice_numbering(db)
-    serial = next_shop_invoice_serial(db)
+    serial = next_shop_bill_serial(db, ShopTaxInvoiceReservation, ShopTaxInvoice.invoice_no, "Shop Tax Invoice")
     db.add(ShopTaxInvoiceReservation(serial=serial, invoice_date=v_date, user_id=user.id))
     db.commit()
     return {"invoice_no": f"{serial:04d}"}
@@ -198,8 +191,16 @@ def reserve_shop_tax_invoice(v_date: date, db: Session = Depends(get_db), user: 
 
 @router.get("/next-retail-bill-no")
 def get_next_retail_bill_no(v_date: Optional[str] = None, db: Session = Depends(get_db)):
-    d = date.fromisoformat(v_date) if v_date else date.today()
-    return {"bill_no": generate_shop_retail_bill_no(db, d)}
+    return {"bill_no": f"{next_shop_bill_serial(db, ShopRetailBillReservation, ShopRetailBill.bill_no, 'Retail Cash Bill'):04d}"}
+
+
+@router.post("/retail-bills/reserve")
+def reserve_shop_retail_bill(v_date: date, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    lock_shop_invoice_numbering(db)
+    serial = next_shop_bill_serial(db, ShopRetailBillReservation, ShopRetailBill.bill_no, "Retail Cash Bill")
+    db.add(ShopRetailBillReservation(serial=serial, invoice_date=v_date, user_id=user.id))
+    db.commit()
+    return {"bill_no": f"{serial:04d}"}
 
 
 # ─── 1. Selling Rate Book ────────────────────────────────────────────────────
@@ -344,13 +345,15 @@ def get_shop_tax_invoices(
     return query.order_by(ShopTaxInvoice.created_at.desc()).all()
 
 
-def invoice_line_values(payload: ShopTaxInvoiceCreate):
+def invoice_line_values(payload: ShopTaxInvoiceCreate | ShopRetailBillCreate):
     if not payload.customer_name.strip():
         raise HTTPException(status_code=422, detail="Enter the customer name.")
-    if not payload.items and (not payload.product_name.strip() or payload.qty <= 0 or payload.rate <= 0):
+    product_name = payload.product_name if isinstance(payload, ShopTaxInvoiceCreate) else payload.particulars
+    hsn_code = payload.hsn_code if isinstance(payload, ShopTaxInvoiceCreate) else None
+    if not payload.items and (not product_name.strip() or not payload.qty or payload.qty < 0 or payload.rate <= 0):
         raise HTTPException(status_code=422, detail="Enter a product, quantity and rate greater than zero.")
     items = payload.items or [ShopTaxInvoiceLine(
-        product_name=payload.product_name, hsn_code=payload.hsn_code, qty=payload.qty, rate=payload.rate,
+        product_name=product_name, hsn_code=hsn_code, qty=payload.qty, rate=payload.rate,
         sgst_rate=payload.sgst_rate if payload.sgst_rate is not None else Decimal("9"),
         cgst_rate=payload.cgst_rate if payload.cgst_rate is not None else Decimal("9"),
     )]
@@ -375,15 +378,11 @@ def tax_invoice_memo(invoice_no: str) -> str:
     return f"STX-{invoice_no}" if re.fullmatch(r"[0-9]{4}", invoice_no) else invoice_no
 
 
-def save_tax_invoice_record(db: Session, record: ShopTaxInvoice, payload: ShopTaxInvoiceCreate, user: User, *, is_new: bool):
-    items = invoice_line_values(payload)
+def persist_shop_bill(
+    db: Session, record: ShopTaxInvoice | ShopRetailBill, payload: ShopTaxInvoiceCreate | ShopRetailBillCreate,
+    items: List[ShopTaxInvoiceLine], user: User, *, is_new: bool, source: str, memo_no: str,
+):
     first_item = items[0]
-    record.date = payload.date
-    record.customer_name = payload.customer_name.strip()
-    if "customer_phone" in payload.model_fields_set:
-        record.customer_phone = payload.customer_phone
-    record.product_name = first_item.product_name
-    record.hsn_code = first_item.hsn_code or "3808"
     record.qty = first_item.qty
     record.rate = first_item.rate
     record.amount = sum(item.amount for item in items)
@@ -396,7 +395,6 @@ def save_tax_invoice_record(db: Session, record: ShopTaxInvoice, payload: ShopTa
     if "doc_path" in payload.model_fields_set:
         record.doc_path = payload.doc_path
 
-    source = f"Tax Invoice {record.invoice_no}"
     if not is_new:
         db.query(PesticideSaleEntry).filter_by(remarks=f"Auto-posted from {source}").delete()
     for item in items:
@@ -406,21 +404,34 @@ def save_tax_invoice_record(db: Session, record: ShopTaxInvoice, payload: ShopTa
             source_ref=source, created_by=record.created_by, created_by_user_id=user.id, deduct_stock=is_new,
         )
     sync_shopkeeper_sale_transaction(
-        db=db, memo_no=tax_invoice_memo(record.invoice_no), v_date=record.date, customer_name=record.customer_name,
+        db=db, memo_no=memo_no, v_date=record.date, customer_name=record.customer_name,
         product_name=", ".join(item.product_name for item in items), qty=sum(item.qty for item in items),
-        total_amount=record.total_amount, remarks=f"Shop Tax Invoice {record.invoice_no}", created_by=user.username,
+        total_amount=record.total_amount, remarks=source, created_by=user.username,
         created_by_user_id=user.id,
     )
     try:
         db.commit()
     except DataError:
         db.rollback()
-        raise HTTPException(status_code=422, detail="An invoice value exceeds the supported size. Check the quantities, rates and text lengths.")
+        raise HTTPException(status_code=422, detail="A bill value exceeds the supported size. Check the quantities, rates and text lengths.")
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="The invoice or a linked record conflicts with existing data. Check the invoice register before retrying.")
+        raise HTTPException(status_code=409, detail="The bill or a linked record conflicts with existing data. Check the register before retrying.")
     db.refresh(record)
     return record
+
+
+def save_tax_invoice_record(db: Session, record: ShopTaxInvoice, payload: ShopTaxInvoiceCreate, user: User, *, is_new: bool):
+    items = invoice_line_values(payload)
+    first_item = items[0]
+    record.date = payload.date
+    record.customer_name = payload.customer_name.strip()
+    if "customer_phone" in payload.model_fields_set:
+        record.customer_phone = payload.customer_phone
+    record.product_name = first_item.product_name
+    record.hsn_code = first_item.hsn_code or "3808"
+    return persist_shop_bill(db, record, payload, items, user, is_new=is_new,
+                             source=f"Tax Invoice {record.invoice_no}", memo_no=tax_invoice_memo(record.invoice_no))
 
 
 @router.post("/tax-invoices", response_model=ShopTaxInvoiceOut, status_code=201)
@@ -477,116 +488,60 @@ def get_shop_retail_bills(
     return query.order_by(ShopRetailBill.created_at.desc()).all()
 
 
+def retail_bill_memo(bill_no: str) -> str:
+    return f"SRB-{bill_no}" if re.fullmatch(r"[0-9]{4}", bill_no) else bill_no
+
+
+def save_retail_bill_record(db: Session, record: ShopRetailBill, payload: ShopRetailBillCreate, user: User, *, is_new: bool):
+    items = invoice_line_values(payload)
+    first_item = items[0]
+    record.date = payload.date
+    record.customer_name = payload.customer_name.strip()
+    record.particulars = first_item.product_name
+    if "tin_no" in payload.model_fields_set:
+        record.tin_no = payload.tin_no
+    if "seller_signature" in payload.model_fields_set:
+        record.seller_signature = payload.seller_signature
+    return persist_shop_bill(db, record, payload, items, user, is_new=is_new,
+                             source=f"Retail Bill {record.bill_no}", memo_no=retail_bill_memo(record.bill_no))
+
+
 @router.post("/retail-bills", response_model=ShopRetailBillOut, status_code=201)
 def create_shop_retail_bill(payload: ShopRetailBillCreate, db: Session = Depends(get_db), user: User = Depends(require_user)):
-    acquire_numbering_lock(db)
-    b_no = payload.bill_no or generate_shop_retail_bill_no(db, payload.date)
-    b_no = ensure_free(db, ShopRetailBill, ShopRetailBill.bill_no, b_no,
-                       lambda: generate_shop_retail_bill_no(db, payload.date))
-    tot_amt = payload.total_amount if (payload.total_amount and payload.total_amount > Decimal("0")) else (payload.amount + (payload.sgst_amount or Decimal("0")) + (payload.cgst_amount or Decimal("0")))
-    q_val = payload.qty or Decimal("1.0")
-    record = ShopRetailBill(
-        bill_no=b_no,
-        date=payload.date,
-        tin_no=payload.tin_no or "29540268502",
-        customer_name=payload.customer_name,
-        particulars=payload.particulars,
-        qty=q_val,
-        rate=payload.rate,
-        amount=payload.amount,
-        sgst_rate=payload.sgst_rate or Decimal("9.00"),
-        sgst_amount=payload.sgst_amount or Decimal("0.00"),
-        cgst_rate=payload.cgst_rate or Decimal("9.00"),
-        cgst_amount=payload.cgst_amount or Decimal("0.00"),
-        total_amount=tot_amt,
-        seller_signature=payload.seller_signature or "Seller Signed",
-        created_by=user.username
-    )
+    if not re.fullmatch(r"[0-9]{4}", payload.bill_no or ""):
+        raise HTTPException(status_code=422, detail="Click Generate to get a four-digit bill number before saving.")
+    lock_shop_invoice_numbering(db)
+    reservation = db.get(ShopRetailBillReservation, int(payload.bill_no))
+    if not reservation or reservation.user_id != user.id or reservation.invoice_date != payload.date:
+        raise HTTPException(status_code=409, detail="Click Generate for the selected bill date before saving.")
+    if reservation.used:
+        raise HTTPException(status_code=409, detail="This bill number has already been saved. Check the bill register.")
+    reservation.used = True
+    record = ShopRetailBill(bill_no=payload.bill_no, created_by=user.username)
     db.add(record)
-
-    check_and_auto_post_pesticide(
-        db=db,
-        date_val=payload.date,
-        customer_name=payload.customer_name,
-        prod_name=payload.particulars,
-        qty_val=q_val,
-        rate_val=payload.rate,
-        amt_val=tot_amt,
-        source_ref=f"Retail Bill {b_no}",
-        created_by=user.username,
-        created_by_user_id=user.id,
-    )
-
-    sync_shopkeeper_sale_transaction(
-        db=db,
-        memo_no=b_no,
-        v_date=payload.date,
-        customer_name=payload.customer_name,
-        product_name=payload.particulars,
-        qty=q_val,
-        total_amount=tot_amt,
-        remarks=f"Shop Retail Bill {b_no}",
-        created_by=user.username,
-        created_by_user_id=user.id,
-    )
-
-    db.commit()
-    db.refresh(record)
-    return record
+    return save_retail_bill_record(db, record, payload, user, is_new=True)
 
 
 @router.put("/retail-bills/{id}", response_model=ShopRetailBillOut)
 def update_shop_retail_bill(id: int, payload: ShopRetailBillCreate, db: Session = Depends(get_db), user: User = Depends(require_user)):
-    record = db.query(ShopRetailBill).filter(ShopRetailBill.id == id).first()
+    lock_shop_invoice_numbering(db)
+    record = db.get(ShopRetailBill, id)
     if not record:
-        raise HTTPException(status_code=404, detail="Retail bill not found")
-    
-    acquire_numbering_lock(db)
-    b_no = payload.bill_no or record.bill_no
-    tot_amt = payload.total_amount if (payload.total_amount and payload.total_amount > Decimal("0")) else (payload.amount + (payload.sgst_amount or Decimal("0")) + (payload.cgst_amount or Decimal("0")))
-    q_val = payload.qty or Decimal("1.0")
-    record.bill_no = b_no
-    record.date = payload.date
-    record.tin_no = payload.tin_no or "29540268502"
-    record.customer_name = payload.customer_name
-    record.particulars = payload.particulars
-    record.qty = q_val
-    record.rate = payload.rate
-    record.amount = payload.amount
-    record.sgst_rate = payload.sgst_rate or Decimal("9.00")
-    record.sgst_amount = payload.sgst_amount or Decimal("0.00")
-    record.cgst_rate = payload.cgst_rate or Decimal("9.00")
-    record.cgst_amount = payload.cgst_amount or Decimal("0.00")
-    record.total_amount = tot_amt
-    record.seller_signature = payload.seller_signature or "Seller Signed"
-    
-    sync_shopkeeper_sale_transaction(
-        db=db,
-        memo_no=b_no,
-        v_date=payload.date,
-        customer_name=payload.customer_name,
-        product_name=payload.particulars,
-        qty=q_val,
-        total_amount=tot_amt,
-        remarks=f"Shop Retail Bill {b_no}",
-        created_by=user.username,
-        created_by_user_id=user.id,
-    )
-
-    db.commit()
-    db.refresh(record)
-    return record
+        raise HTTPException(status_code=404, detail="Retail cash bill not found.")
+    return save_retail_bill_record(db, record, payload, user, is_new=False)
 
 
-@router.delete("/retail-bills/{id}")
+@router.delete("/retail-bills/{id}", dependencies=[Depends(require_user)])
 def delete_shop_retail_bill(id: int, db: Session = Depends(get_db)):
-    record = db.query(ShopRetailBill).filter(ShopRetailBill.id == id).first()
+    lock_shop_invoice_numbering(db)
+    record = db.get(ShopRetailBill, id)
     if not record:
-        raise HTTPException(status_code=404, detail="Retail bill not found")
-    delete_transaction_for_cashier_voucher(db, record.bill_no)
+        raise HTTPException(status_code=404, detail="Retail cash bill not found.")
+    delete_transaction_for_cashier_voucher(db, retail_bill_memo(record.bill_no))
+    db.query(PesticideSaleEntry).filter_by(remarks=f"Auto-posted from Retail Bill {record.bill_no}").delete()
     db.delete(record)
     db.commit()
-    return {"message": "Retail bill deleted successfully"}
+    return {"message": "Retail cash bill deleted successfully"}
 
 
 # ─── 4. Pesticide Sale Register ──────────────────────────────────────────────

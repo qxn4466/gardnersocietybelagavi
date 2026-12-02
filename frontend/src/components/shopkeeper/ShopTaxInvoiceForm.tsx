@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { isAxiosError } from 'axios';
+import { shopBillError } from '../../utils/shopBillError';
 import { Printer, Save, Plus, Trash2, Edit, CheckCircle2, AlertCircle, Calendar, Search, Receipt, X, Languages, Check, FolderPlus, Eye, Download, Zap, Loader2, Table, List } from 'lucide-react';
 import { createShopTaxInvoice, updateShopTaxInvoice, fetchShopTaxInvoices, generate30DaysTestData, reserveShopTaxInvoiceNo, uploadTransactionAttachment, getFileUrl } from '../../api/client';
 
@@ -36,22 +36,6 @@ const invoiceItems = (invoice: ShopTaxInvoice) => invoice.items?.length ? invoic
 const invoiceDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
 });
-
-function invoiceError(error: unknown, action: string) {
-  if (!isAxiosError(error)) return error instanceof Error ? `${action}: ${error.message}` : action;
-  if (!error.response) return `${action}. The server could not be reached.`;
-  const { status, data } = error.response;
-  if (status === 413) return `${action}. The attachment exceeds the upload limit.`;
-  if (typeof data?.detail === 'string') return data.detail;
-  if (Array.isArray(data?.detail)) {
-    const messages = data.detail.map(({ loc, msg }: { loc?: (string | number)[]; msg?: string }) => {
-      const field = loc?.slice(1).map(part => typeof part === 'number' ? part + 1 : part.replace(/_/g, ' ')).join(' → ');
-      return [field, msg].filter(Boolean).join(': ');
-    }).filter(Boolean);
-    if (messages.length) return messages.join(' · ');
-  }
-  return `${action} (HTTP ${status}).`;
-}
 
 const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
   const { lang } = useTranslation();
@@ -151,7 +135,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
         : await fetchShopTaxInvoices(startDate, endDate);
       setHistory(data);
     } catch (error) {
-      setMsg({ type: 'error', text: invoiceError(error, 'Could not load the invoice records') });
+      setMsg({ type: 'error', text: shopBillError(error, 'Could not load the invoice records') });
     }
   };
 
@@ -188,7 +172,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
   const addInvoiceProduct = async (name: string, rowId?: string) => {
     const result = await addProduct(name);
     if (!result.ok) {
-      setMsg({ type: 'error', text: invoiceError(result.error, 'Could not add the product') });
+      setMsg({ type: 'error', text: shopBillError(result.error, 'Could not add the product') });
       return;
     }
     if (rowId) {
@@ -321,7 +305,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
       const reserved = await reserveShopTaxInvoiceNo(date);
       setInvoiceNo(reserved.invoice_no);
     } catch (error) {
-      setSaveStatus({ type: 'error', text: invoiceError(error, 'Could not generate invoice number') });
+      setSaveStatus({ type: 'error', text: shopBillError(error, 'Could not generate invoice number') });
     } finally {
       setGenerating(false);
     }
@@ -400,7 +384,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
         ? `टॅक्स इनव्हॉईस ${saved.invoice_no} जतन झाला.`
         : `Shop Tax Invoice ${saved.invoice_no} saved successfully.` });
     } catch (error) {
-      setSaveStatus({ type: 'error', text: invoiceError(error, 'Could not save the shop tax invoice') });
+      setSaveStatus({ type: 'error', text: shopBillError(error, 'Could not save the shop tax invoice') });
     } finally {
       setLoading(false);
     }
@@ -442,7 +426,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch (error) {
-      setSaveStatus({ type: 'error', text: invoiceError(error, 'Could not download the attachment') });
+      setSaveStatus({ type: 'error', text: shopBillError(error, 'Could not download the attachment') });
     }
   };
 
@@ -739,8 +723,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                           >
                             <FolderPlus size={12} /> {lang === 'mr' ? '+ नवीन वस्तू' : '+ New Item'}
                           </button>
-                          {!editingId && (
-                            <button
+                                                      <button
                               type="button"
                               className="btn btn-secondary btn-sm"
                               style={{ background: '#fff', fontSize: 11, padding: '3px 8px' }}
@@ -748,7 +731,6 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                             >
                               <Plus size={12} /> {lang === 'mr' ? '+ ओळ जोडा' : '+ Add Row'}
                             </button>
-                          )}
                         </div>
                       </div>
                     </td>
@@ -781,7 +763,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                           </div>
                         </td>
                         <td className="excel-col-tools" style={{ background: '#eef2ff' }}>
-                          {items.length > 1 && !editingId && (
+                          {items.length > 1 && (
                             <button
                               type="button"
                               className="btn btn-danger btn-sm"
@@ -962,8 +944,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                   ))}
 
                   {/* Add Row Button Row */}
-                  {!editingId && (
-                    <tr>
+                                      <tr>
                       <td colSpan={4} style={{ padding: '10px 16px', background: '#eef2ff', borderTop: '1px dashed #a5b4fc', textAlign: 'center' }}>
                         <button
                           type="button"
@@ -975,7 +956,6 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                         </button>
                       </td>
                     </tr>
-                  )}
 
                   {/* Section Header: Summary */}
                   <tr>
@@ -1141,11 +1121,9 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
               >
                 <FolderPlus size={14} /> {lang === 'mr' ? 'नवीन वस्तू यादीत जोडा' : 'Add Custom Product'}
               </button>
-              {!editingId && (
-                <button type="button" className="btn btn-secondary btn-sm" onClick={addRow} style={{ background: '#fff' }}>
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={addRow} style={{ background: '#fff' }}>
                   <Plus size={14} /> {lang === 'mr' ? 'ओळ जोडा' : 'Add Item Row'}
                 </button>
-              )}
             </div>
           </div>
 
@@ -1257,8 +1235,8 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                       >
                         <Save size={12} />
                       </button>
-                      {items.length > 1 && !editingId && (
-                        <button type="button" className="btn btn-danger btn-sm" style={{ padding: '4px 6px' }} title="Delete Row" onClick={() => removeRow(idx)}>
+                      {items.length > 1 && (
+                        <button type="button" className="btn btn-danger btn-sm" style={{ padding: '4px 6px' }} title="Remove row" aria-label="Remove row" onClick={() => removeRow(idx)}>
                           <Trash2 size={12} />
                         </button>
                       )}

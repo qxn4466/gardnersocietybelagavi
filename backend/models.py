@@ -347,8 +347,22 @@ class ShopRetailBill(Base):
     total_amount = Column(Numeric(12, 2), nullable=True, default=0.0)
     seller_signature = Column(String(100), nullable=True, default="Seller Signed")
     doc_path = Column(String(500), nullable=True)
+    line_items = Column(Text, nullable=True)
     created_by = Column(String(100), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
+
+    @property
+    def items(self):
+        return json.loads(self.line_items) if self.line_items else []
+
+
+class ShopRetailBillReservation(Base):
+    __tablename__ = "shop_retail_bill_reservations"
+
+    serial = Column(Integer, primary_key=True, autoincrement=False)
+    invoice_date = Column(Date, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    used = Column(Boolean, nullable=False, default=False)
 
 
 class PesticideSaleEntry(Base):
