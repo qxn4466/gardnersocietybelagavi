@@ -182,6 +182,10 @@ class CustomerCreate(CustomerBase):
     customer_id: Optional[str] = None  # If not provided, backend will auto-generate 10-digit ID
 
 
+class CustomerDocumentUpdate(BaseModel):
+    path: Optional[str]
+
+
 class CustomerOut(CustomerBase):
     model_config = ConfigDict(from_attributes=True)
     id: int

@@ -52,11 +52,8 @@ export interface CustomerCreate {
   mobile_no?: string;
   address?: string;
   aadhaar_no?: string;
-  aadhaar_doc_path?: string;
-  aadhaar_back_doc_path?: string;
-  pan_no?: string;
-  pan_doc_path?: string;
-  opening_balance?: number;
+  aadhaar_doc_path?: string | null;  aadhaar_back_doc_path?: string | null;  pan_no?: string;
+  pan_doc_path?: string | null;  opening_balance?: number;
   status?: string;
 }
 

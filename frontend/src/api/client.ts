@@ -172,6 +172,9 @@ export const createCustomer = (payload: import('../types').CustomerCreate): Prom
 export const updateCustomer = (id: number, payload: import('../types').CustomerCreate): Promise<import('../types').Customer> =>
   api.put(`/customers/${id}`, payload).then(r => r.data);
 
+export const updateCustomerDocument = (id: number, docType: string, path: string | null): Promise<import('../types').Customer> =>
+  api.patch(`/customers/${id}/documents/${docType}`, { path }).then(r => r.data);
+
 export const uploadCustomerDocument = (file: File, docType: string): Promise<{ filename: string; filepath: string }> => {
   const formData = new FormData();
   formData.append('file', file);

@@ -2,16 +2,18 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   UserPlus, Search, CheckCircle, XCircle, Hash, Phone, MapPin,
   Upload, Eye, ShieldCheck, RefreshCw, ArrowRight, X, Image as ImageIcon,
-  Camera, FileText, User as UserIcon, Wallet, CreditCard, Sparkles, Languages, Loader2,
+  Download, Trash2, FileText, User as UserIcon, Wallet, CreditCard, Sparkles, Languages, Loader2,
   Table, List
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { isAxiosError } from 'axios';
 import Header from '../components/Header';
 import {
   fetchCustomers,
   fetchNextCustomerId,
   createCustomer,
   updateCustomer,
+  updateCustomerDocument,
   uploadCustomerDocument,
   getFileUrl,
   translateText,
@@ -37,6 +39,32 @@ const getDocFileName = (docPath: string | null | undefined, defaultName: string)
   return lastPart || defaultName;
 };
 
+
+const DOCUMENT_FIELDS = {
+  aadhaar_front: 'aadhaar_doc_path',
+  aadhaar_back: 'aadhaar_back_doc_path',
+  pan: 'pan_doc_path',
+} as const;
+
+type DocumentType = keyof typeof DOCUMENT_FIELDS;
+
+function customerError(error: unknown, action: string): string {
+  if (!isAxiosError(error)) return error instanceof Error ? `${action}: ${error.message}` : action;
+  const { response } = error;
+  if (!response) return `${action}. The server could not be reached.`;
+  if (response.status === 413) return `${action}. The file is too large. Choose a smaller file.`;
+  const detail = response.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const reasons = detail.map(item => {
+      const field = Array.isArray(item?.loc) ? item.loc.slice(1).join(' ').replace(/_/g, ' ') : '';
+      return typeof item?.msg === 'string' ? [field, item.msg].filter(Boolean).join(': ') : '';
+    }).filter(Boolean);
+    if (reasons.length) return reasons.join(' · ');
+  }
+  return `${action} (HTTP ${response.status}).`;
+}
+
 const INITIAL_FORM: CustomerCreate = {
   customer_id: '',
   salutation: 'Mr.',
@@ -60,6 +88,8 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
   const [searchQuery, setSearchQuery] = useState('');
   const [form, setForm] = useState<CustomerCreate>(INITIAL_FORM);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [updatingDocument, setUpdatingDocument] = useState(false);
   const [loading, setLoading] = useState(false);
   const [uploadingAadhaarFront, setUploadingAadhaarFront] = useState(false);
   const [uploadingAadhaarBack, setUploadingAadhaarBack] = useState(false);
@@ -75,7 +105,8 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
     url: string;
     title: string;
     customer?: Customer;
-    docType?: 'aadhaar_front' | 'aadhaar_back' | 'pan';
+    docType?: DocumentType;
+    filename?: string;
   } | null>(null);
 
   const [viewMode, setViewMode] = useState<'excel' | 'vertical'>(() => {
@@ -178,188 +209,151 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
     form.last_name,
   ].filter(Boolean).join(' ').trim();
 
-  // Compress image or encode PDF/document to Base64 Data URL for permanent 100% DB persistence
-  const compressImageToDataUrl = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const fileType = file.type || '';
-      const fileName = file.name.toLowerCase();
-
-      if (fileType === 'application/pdf' || fileName.endsWith('.pdf') || !fileType.startsWith('image/')) {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-        return;
-      }
-
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const canvas = document.createElement('canvas');
-        let { width, height } = img;
-        const maxDim = 1400;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL(fileType === 'image/png' ? 'image/png' : 'image/jpeg', 0.85));
-        } else {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        }
-      };
-      img.onerror = () => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      };
-      img.src = url;
-    });
-  };
-
-  // Document Upload Handlers (3 Documents: Aadhaar Front, Aadhaar Back, PAN)
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, docType: 'aadhaar_front' | 'aadhaar_back' | 'pan') => {
-    const file = e.target.files?.[0];
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>, docType: DocumentType) => {
+    const file = event.target.files?.[0];
     if (!file) return;
-
-    setDocFileNames(prev => ({ ...prev, [docType]: file.name }));
-
-    if (docType === 'aadhaar_front') setUploadingAadhaarFront(true);
-    if (docType === 'aadhaar_back') setUploadingAadhaarBack(true);
-    if (docType === 'pan') setUploadingPan(true);
-
+    event.target.value = '';
+    const setUploading = {
+      aadhaar_front: setUploadingAadhaarFront, aadhaar_back: setUploadingAadhaarBack, pan: setUploadingPan,
+    }[docType];
+    setUploading(true);
     try {
-      const dataUrl = await compressImageToDataUrl(file);
-      uploadCustomerDocument(file, docType).catch(() => null);
-
-      if (docType === 'aadhaar_front') {
-        setForm(prev => ({ ...prev, aadhaar_doc_path: dataUrl }));
-        setAlert({ type: 'success', msg: 'Aadhaar Card (Front Scan) attached successfully!' });
-      } else if (docType === 'aadhaar_back') {
-        setForm(prev => ({ ...prev, aadhaar_back_doc_path: dataUrl }));
-        setAlert({ type: 'success', msg: 'Aadhaar Card (Back Scan) attached successfully!' });
-      } else {
-        setForm(prev => ({ ...prev, pan_doc_path: dataUrl }));
-        setAlert({ type: 'success', msg: 'PAN Card scan attached successfully!' });
-      }
-    } catch {
-      setAlert({ type: 'error', msg: `Failed to attach ${docType.toUpperCase()} document.` });
+      const upload = await uploadCustomerDocument(file, docType);
+      setForm(prev => ({ ...prev, [DOCUMENT_FIELDS[docType]]: upload.filepath }));
+      setDocFileNames(prev => ({ ...prev, [docType]: file.name }));
+      setAlert({ type: 'success', msg: lang === 'mr' ? 'कागदपत्र जोडले.' : 'Document attached.' });
+    } catch (error) {
+      setAlert({ type: 'error', msg: customerError(error, 'Could not upload document') });
     } finally {
-      if (docType === 'aadhaar_front') setUploadingAadhaarFront(false);
-      if (docType === 'aadhaar_back') setUploadingAadhaarBack(false);
-      if (docType === 'pan') setUploadingPan(false);
+      setUploading(false);
     }
   };
 
-  // Replace/Upload Scan Photo Directly in Preview Modal
-  const handleModalPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !previewDocUrl) return;
-
-    if (previewDocUrl.docType) {
-      setDocFileNames(prev => ({ ...prev, [previewDocUrl.docType!]: file.name }));
-    }
-
+  const handleModalPhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file || !previewDocUrl?.docType) return;
+    event.target.value = '';
+    const { customer, docType } = previewDocUrl;
+    setUpdatingDocument(true);
     try {
-      const dataUrl = await compressImageToDataUrl(file);
-      uploadCustomerDocument(file, previewDocUrl.docType || 'aadhaar_front').catch(() => null);
-
-      if (previewDocUrl.customer && previewDocUrl.docType) {
-        const cust = previewDocUrl.customer;
-        const fieldMap = {
-          aadhaar_front: 'aadhaar_doc_path',
-          aadhaar_back: 'aadhaar_back_doc_path',
-          pan: 'pan_doc_path',
-        };
-        const fieldName = fieldMap[previewDocUrl.docType];
-        const updatePayload: CustomerCreate = {
-          customer_id: cust.customer_id,
-          salutation: cust.salutation || 'Mr.',
-          first_name: cust.first_name,
-          middle_name: cust.middle_name || undefined,
-          last_name: cust.last_name,
-          mobile_no: cust.mobile_no || undefined,
-          address: cust.address || undefined,
-          aadhaar_no: cust.aadhaar_no || undefined,
-          aadhaar_doc_path: cust.aadhaar_doc_path || undefined,
-          aadhaar_back_doc_path: cust.aadhaar_back_doc_path || undefined,
-          pan_no: cust.pan_no || undefined,
-          pan_doc_path: cust.pan_doc_path || undefined,
-          opening_balance: cust.opening_balance || 0,
-          status: cust.status || 'ACTIVE',
-          [fieldName]: dataUrl,
-        };
-        await updateCustomer(cust.id, updatePayload);
+      const upload = await uploadCustomerDocument(file, docType);
+      if (customer) {
+        const updated = await updateCustomerDocument(customer.id, docType, upload.filepath);
+        setPreviewDocUrl(prev => prev ? { ...prev, customer: updated, url: getFileUrl(upload.filepath), filename: file.name } : null);
         loadCustomers();
-      } else if (previewDocUrl.docType) {
-        const fieldMap = {
-          aadhaar_front: 'aadhaar_doc_path',
-          aadhaar_back: 'aadhaar_back_doc_path',
-          pan: 'pan_doc_path',
-        };
-        const fieldName = fieldMap[previewDocUrl.docType] as keyof CustomerCreate;
-        setForm(prev => ({ ...prev, [fieldName]: dataUrl }));
+      } else {
+        setForm(prev => ({ ...prev, [DOCUMENT_FIELDS[docType]]: upload.filepath }));
+        setDocFileNames(prev => ({ ...prev, [docType]: file.name }));
+        setPreviewDocUrl(prev => prev ? { ...prev, url: getFileUrl(upload.filepath), filename: file.name } : null);
       }
-
-      setPreviewDocUrl(prev => prev ? { ...prev, url: dataUrl } : null);
-      setAlert({ type: 'success', msg: 'Document scan photo updated and saved!' });
-    } catch {
-      setAlert({ type: 'error', msg: 'Failed to update document photo.' });
+      setAlert({ type: 'success', msg: lang === 'mr' ? 'कागदपत्र बदलले.' : 'Document replaced.' });
+    } catch (error) {
+      setAlert({ type: 'error', msg: customerError(error, 'Could not replace document') });
+    } finally {
+      setUpdatingDocument(false);
     }
   };
+
+  const downloadDocument = async (url: string, filename: string) => {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      setAlert({ type: 'error', msg: customerError(error, 'Could not download document') });
+    }
+  };
+
+  const deleteDocument = async (docType: DocumentType, customer?: Customer) => {
+    if (!window.confirm(lang === 'mr' ? 'हे कागदपत्र हटवायचे आहे का?' : 'Remove this document?')) return;
+    setUpdatingDocument(true);
+    try {
+      if (customer) {
+        await updateCustomerDocument(customer.id, docType, null);
+        loadCustomers();
+      } else {
+        setForm(prev => ({ ...prev, [DOCUMENT_FIELDS[docType]]: null }));
+        setDocFileNames(prev => ({ ...prev, [docType]: undefined }));
+      }
+      setPreviewDocUrl(null);
+      setAlert({ type: 'success', msg: customer || !editingId
+        ? (lang === 'mr' ? 'कागदपत्र हटवले.' : 'Document removed.')
+        : (lang === 'mr' ? 'कागदपत्र हटवण्यासाठी अर्ज जतन करा.' : 'Save the application to remove the document.') });
+    } catch (error) {
+      setAlert({ type: 'error', msg: customerError(error, 'Could not remove document') });
+    } finally {
+      setUpdatingDocument(false);
+    }
+  };
+
+  const documentActions = (docType: DocumentType, path: string) => (
+    <>
+      <button type="button" className="btn btn-secondary btn-sm" disabled={updatingDocument}
+        onClick={() => void downloadDocument(getFileUrl(path), docFileNames[docType] || getDocFileName(path, docType))}>
+        <Download size={13} /> {lang === 'mr' ? 'डाउनलोड' : 'Download'}
+      </button>
+      <button type="button" className="btn btn-danger btn-sm" disabled={updatingDocument} onClick={() => void deleteDocument(docType)}>
+        <Trash2 size={13} /> {lang === 'mr' ? 'हटवा' : 'Delete'}
+      </button>
+    </>
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || uploadingAadhaarFront || uploadingAadhaarBack || uploadingPan || updatingDocument) return;
 
     if (!form.first_name.trim() || !form.last_name.trim()) {
       setAlert({ type: 'error', msg: 'First name and Last name are required.' });
       return;
     }
 
-    if (form.mobile_no && form.mobile_no.trim().length !== 10) {
-      setAlert({ type: 'error', msg: 'Mobile number must be exactly 10 digits.' });
+    if (form.mobile_no && form.mobile_no !== editingCustomer?.mobile_no && !/^[6-9][0-9]{9}$/.test(form.mobile_no.trim())) {
+      setAlert({ type: 'error', msg: 'Mobile number must be 10 digits and start with 6–9.' });
       return;
     }
 
-    if (form.aadhaar_no && form.aadhaar_no.trim().length !== 12) {
-      setAlert({ type: 'error', msg: 'Aadhaar number must be exactly 12 digits.' });
+    if (form.aadhaar_no && form.aadhaar_no !== editingCustomer?.aadhaar_no && !/^[2-9][0-9]{11}$/.test(form.aadhaar_no.trim())) {
+      setAlert({ type: 'error', msg: 'Aadhaar number must be 12 digits and start with 2–9.' });
       return;
     }
 
     const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
-    if (form.pan_no && form.pan_no.trim() && !panRegex.test(form.pan_no.trim())) {
+    if (form.pan_no && form.pan_no !== editingCustomer?.pan_no && !panRegex.test(form.pan_no.trim())) {
       setAlert({ type: 'error', msg: 'PAN number must follow format 5 Letters + 4 Digits + 1 Letter (e.g. ABCDE1234F).' });
       return;
     }
 
     setLoading(true);
     try {
-      if (editingId) {
-        await updateCustomer(editingId, form);
-        setAlert({ type: 'success', msg: `Customer account ${form.customer_id} updated successfully!` });
-      } else {
-        const created = await createCustomer(form);
-        setAlert({ type: 'success', msg: `Savings Account created! Customer ID: ${created.customer_id}` });
+      const payload = { ...form };
+      for (const docType of Object.keys(DOCUMENT_FIELDS) as DocumentType[]) {
+        const field = DOCUMENT_FIELDS[docType];
+        const path = payload[field];
+        if (editingCustomer && (path || null) === (editingCustomer[field] || null)) {
+          delete payload[field];
+        } else if (path?.startsWith('data:')) {
+          const blob = await (await fetch(path)).blob();
+          const filename = docFileNames[docType] || getDocFileName(path, docType);
+          const upload = await uploadCustomerDocument(new File([blob], filename, { type: blob.type }), docType);
+          payload[field] = upload.filepath;
+          setForm(prev => ({ ...prev, [field]: upload.filepath }));
+        }
       }
+      const customer = editingId ? await updateCustomer(editingId, payload) : await createCustomer(payload);
       handleReset();
+      setAlert({ type: 'success', msg: editingId
+        ? (lang === 'mr' ? `ग्राहक खाते ${customer.customer_id} अद्ययावत केले.` : `Savings account ${customer.customer_id} updated successfully.`)
+        : (lang === 'mr' ? `बचत खाते अर्ज तयार झाला. ग्राहक आयडी: ${customer.customer_id}` : `Savings account application created. Customer ID: ${customer.customer_id}`) });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       loadCustomers();
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || 'Operation failed.';
-      setAlert({ type: 'error', msg });
+    } catch (error) {
+      setAlert({ type: 'error', msg: customerError(error, 'Could not save the savings account application') });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setLoading(false);
     }
@@ -367,6 +361,8 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
 
   const handleEdit = (cust: Customer) => {
     setEditingId(cust.id);
+    setEditingCustomer(cust);
+    setDocFileNames({});
     setForm({
       customer_id: cust.customer_id,
       salutation: cust.salutation || 'Mr.',
@@ -392,6 +388,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
     setForm(INITIAL_FORM);
     setDocFileNames({});
     setEditingId(null);
+    setEditingCustomer(null);
     setAlert(null);
     loadNextId();
   };
@@ -863,7 +860,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                           <td colSpan={4} className="excel-section-row">
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                               <ShieldCheck size={15} color="var(--blue-700)" />
-                              <span>{lang === 'mr' ? '४. ३-कागदपत्रे KYC पडताळणी (कॅमेरा स्कॅन आणि फाईल अपलोड)' : '4. 3-Document KYC Verification (Camera Scan & File Upload)'}</span>
+                              <span>{lang === 'mr' ? '४. ३-कागदपत्रे KYC पडताळणी (फाईल अपलोड)' : '4. 3-Document KYC Verification (File Upload)'}</span>
                             </div>
                           </td>
                         </tr>
@@ -895,16 +892,6 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                 <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 8px' }}>
-                                  <Camera size={12} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
-                                  <input
-                                    type="file"
-                                    accept="image/*"
-                                    capture="environment"
-                                    style={{ display: 'none' }}
-                                    onChange={e => handleFileUpload(e, 'aadhaar_front')}
-                                  />
-                                </label>
-                                <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 8px' }}>
                                   <Upload size={12} /> {lang === 'mr' ? 'अपलोड' : 'Upload'}
                                   <input
                                     type="file"
@@ -925,11 +912,12 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                                 )}
                               </div>
                               {form.aadhaar_doc_path && (
-                                <div style={{ fontSize: 10, color: '#15803d', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
+                                <div style={{ fontSize: 10, color: '#15803d', fontWeight: 700, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
                                   <CheckCircle size={11} color="#16a34a" />
                                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
                                     {docFileNames.aadhaar_front || getDocFileName(form.aadhaar_doc_path, 'Aadhaar_Front')}
                                   </span>
+                            {documentActions('aadhaar_front', form.aadhaar_doc_path)}
                                 </div>
                               )}
                             </div>
@@ -956,16 +944,6 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                 <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 8px' }}>
-                                  <Camera size={12} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
-                                  <input
-                                    type="file"
-                                    accept="image/*"
-                                    capture="environment"
-                                    style={{ display: 'none' }}
-                                    onChange={e => handleFileUpload(e, 'aadhaar_back')}
-                                  />
-                                </label>
-                                <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 8px' }}>
                                   <Upload size={12} /> {lang === 'mr' ? 'अपलोड' : 'Upload'}
                                   <input
                                     type="file"
@@ -986,11 +964,12 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                                 )}
                               </div>
                               {form.aadhaar_back_doc_path && (
-                                <div style={{ fontSize: 10, color: '#15803d', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
+                                <div style={{ fontSize: 10, color: '#15803d', fontWeight: 700, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
                                   <CheckCircle size={11} color="#16a34a" />
                                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
                                     {docFileNames.aadhaar_back || getDocFileName(form.aadhaar_back_doc_path, 'Aadhaar_Back')}
                                   </span>
+                            {documentActions('aadhaar_back', form.aadhaar_back_doc_path)}
                                 </div>
                               )}
                             </div>
@@ -1024,16 +1003,6 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                 <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 8px' }}>
-                                  <Camera size={12} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
-                                  <input
-                                    type="file"
-                                    accept="image/*"
-                                    capture="environment"
-                                    style={{ display: 'none' }}
-                                    onChange={e => handleFileUpload(e, 'pan')}
-                                  />
-                                </label>
-                                <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 8px' }}>
                                   <Upload size={12} /> {lang === 'mr' ? 'अपलोड' : 'Upload'}
                                   <input
                                     type="file"
@@ -1054,11 +1023,12 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                                 )}
                               </div>
                               {form.pan_doc_path && (
-                                <div style={{ fontSize: 10, color: '#15803d', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
+                                <div style={{ fontSize: 10, color: '#15803d', fontWeight: 700, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
                                   <CheckCircle size={11} color="#16a34a" />
                                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
                                     {docFileNames.pan || getDocFileName(form.pan_doc_path, 'PAN_Card')}
                                   </span>
+                            {documentActions('pan', form.pan_doc_path)}
                                 </div>
                               )}
                             </div>
@@ -1270,7 +1240,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                   <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, marginBottom: 24 }}>
                     <div style={{ fontSize: 14, fontWeight: 800, color: '#1e293b', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
                       <ShieldCheck size={18} color="var(--blue-700)" />
-                      <span>{lang === 'mr' ? '४. ३-कागदपत्रे KYC पडताळणी (कॅमेरा स्कॅन आणि फाईल अपलोड)' : '4. 3-Document KYC Verification (Camera Scan & File Upload)'}</span>
+                      <span>{lang === 'mr' ? '४. ३-कागदपत्रे KYC पडताळणी (फाईल अपलोड)' : '4. 3-Document KYC Verification (File Upload)'}</span>
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -1297,16 +1267,6 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                           />
 
                           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 12, padding: '7px 12px' }}>
-                              <Camera size={14} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
-                              <input
-                                type="file"
-                                accept="image/*"
-                                capture="environment"
-                                style={{ display: 'none' }}
-                                onChange={e => handleFileUpload(e, 'aadhaar_front')}
-                              />
-                            </label>
 
                             <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 12, padding: '7px 12px' }}>
                               <Upload size={14} /> {lang === 'mr' ? 'अपलोड' : 'Upload File'}
@@ -1332,10 +1292,11 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                         </div>
 
                         {form.aadhaar_doc_path && (
-                          <div style={{ fontSize: 11, color: '#15803d', fontWeight: 700, marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, background: '#f0fdf4', padding: '6px 12px', borderRadius: 6, border: '1px solid #bbf7d0' }}>
+                          <div style={{ fontSize: 11, color: '#15803d', fontWeight: 700, marginTop: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, background: '#f0fdf4', padding: '6px 12px', borderRadius: 6, border: '1px solid #bbf7d0' }}>
                             <CheckCircle size={14} color="#16a34a" />
                             <span>{lang === 'mr' ? 'समोरील बाजू जोडली:' : 'Front Scan attached:'}</span>
                             <span style={{ color: '#334155', fontWeight: 600 }}>{docFileNames.aadhaar_front || getDocFileName(form.aadhaar_doc_path, 'Aadhaar_Front_Scan')}</span>
+                            {documentActions('aadhaar_front', form.aadhaar_doc_path)}
                           </div>
                         )}
                       </div>
@@ -1349,16 +1310,6 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                           </div>
 
                           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 12, padding: '7px 12px' }}>
-                              <Camera size={14} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
-                              <input
-                                type="file"
-                                accept="image/*"
-                                capture="environment"
-                                style={{ display: 'none' }}
-                                onChange={e => handleFileUpload(e, 'aadhaar_back')}
-                              />
-                            </label>
 
                             <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 12, padding: '7px 12px' }}>
                               <Upload size={14} /> {lang === 'mr' ? 'अपलोड' : 'Upload File'}
@@ -1384,10 +1335,11 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                         </div>
 
                         {form.aadhaar_back_doc_path && (
-                          <div style={{ fontSize: 11, color: '#15803d', fontWeight: 700, marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, background: '#f0fdf4', padding: '6px 12px', borderRadius: 6, border: '1px solid #bbf7d0' }}>
+                          <div style={{ fontSize: 11, color: '#15803d', fontWeight: 700, marginTop: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, background: '#f0fdf4', padding: '6px 12px', borderRadius: 6, border: '1px solid #bbf7d0' }}>
                             <CheckCircle size={14} color="#16a34a" />
                             <span>{lang === 'mr' ? 'मागील बाजू जोडली:' : 'Back Scan attached:'}</span>
                             <span style={{ color: '#334155', fontWeight: 600 }}>{docFileNames.aadhaar_back || getDocFileName(form.aadhaar_back_doc_path, 'Aadhaar_Back_Scan')}</span>
+                            {documentActions('aadhaar_back', form.aadhaar_back_doc_path)}
                           </div>
                         )}
                       </div>
@@ -1415,16 +1367,6 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                           />
 
                           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 12, padding: '7px 12px' }}>
-                              <Camera size={14} color="#2563eb" /> {lang === 'mr' ? 'कॅमेरा' : 'Camera'}
-                              <input
-                                type="file"
-                                accept="image/*"
-                                capture="environment"
-                                style={{ display: 'none' }}
-                                onChange={e => handleFileUpload(e, 'pan')}
-                              />
-                            </label>
 
                             <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 12, padding: '7px 12px' }}>
                               <Upload size={14} /> {lang === 'mr' ? 'अपलोड' : 'Upload File'}
@@ -1450,10 +1392,11 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                         </div>
 
                         {form.pan_doc_path && (
-                          <div style={{ fontSize: 11, color: '#15803d', fontWeight: 700, marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, background: '#f0fdf4', padding: '6px 12px', borderRadius: 6, border: '1px solid #bbf7d0' }}>
+                          <div style={{ fontSize: 11, color: '#15803d', fontWeight: 700, marginTop: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, background: '#f0fdf4', padding: '6px 12px', borderRadius: 6, border: '1px solid #bbf7d0' }}>
                             <CheckCircle size={14} color="#16a34a" />
                             <span>{lang === 'mr' ? 'पॅन कार्ड जोडले:' : 'PAN Card scan attached:'}</span>
                             <span style={{ color: '#334155', fontWeight: 600 }}>{docFileNames.pan || getDocFileName(form.pan_doc_path, 'PAN_Card_Scan')}</span>
+                            {documentActions('pan', form.pan_doc_path)}
                           </div>
                         )}
                       </div>
@@ -1482,7 +1425,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                   {lang === 'mr' ? 'फॉर्म साफ करा' : 'Clear Form'}
                 </button>
 
-                <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ padding: '12px 24px', fontSize: 15, fontWeight: 800 }}>
+                <button type="submit" className="btn btn-primary btn-lg" disabled={loading || uploadingAadhaarFront || uploadingAadhaarBack || uploadingPan || updatingDocument} style={{ padding: '12px 24px', fontSize: 15, fontWeight: 800 }}>
                   {loading ? <span className="spinner" /> : <UserPlus size={20} />}
                   {editingId
                     ? (lang === 'mr' ? 'ग्राहक बचत खाते अद्ययावत करा' : 'Update Customer Savings Account')
@@ -1639,7 +1582,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
           </div>
         </div>
 
-        {/* ── Enhanced Document Preview Modal with Camera & File Upload ── */}
+        {/* ── Enhanced Document Preview Modal with File Upload ── */}
         {previewDocUrl && (
           <div style={{
             position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
@@ -1662,29 +1605,30 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                   {previewDocUrl.title}
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  {/* Option 1: Take Camera Photo */}
-                  <label className="btn btn-primary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 10px' }}>
-                    <Camera size={12} /> Camera
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      style={{ display: 'none' }}
-                      onChange={handleModalPhotoUpload}
-                    />
-                  </label>
 
-                  {/* Option 2: Upload File */}
                   <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0, fontSize: 11, padding: '4px 10px' }}>
                     <Upload size={12} /> Upload File
                     <input
                       type="file"
                       accept="image/*,.pdf,.doc,.docx"
+                      disabled={updatingDocument}
                       style={{ display: 'none' }}
                       onChange={handleModalPhotoUpload}
                     />
                   </label>
 
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={updatingDocument}
+                    onClick={() => void downloadDocument(previewDocUrl.url, previewDocUrl.filename
+                      || (!previewDocUrl.customer && previewDocUrl.docType ? docFileNames[previewDocUrl.docType] : undefined)
+                      || getDocFileName(previewDocUrl.url, previewDocUrl.docType || 'document'))}>
+                    <Download size={13} /> {lang === 'mr' ? 'डाउनलोड' : 'Download'}
+                  </button>
+                  {previewDocUrl.docType && (
+                    <button type="button" className="btn btn-danger btn-sm" disabled={updatingDocument}
+                      onClick={() => void deleteDocument(previewDocUrl.docType!, previewDocUrl.customer)}>
+                      <Trash2 size={13} /> {lang === 'mr' ? 'हटवा' : 'Delete'}
+                    </button>
+                  )}
                   {previewDocUrl.url && !previewDocUrl.url.startsWith('data:') && (
                     <a
                       href={previewDocUrl.url}
@@ -1706,6 +1650,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
               </div>
 
               <div style={{ padding: 20, overflowY: 'auto', textAlign: 'center', background: '#f8fafc', flex: 1 }}>
+                {alert?.type === 'error' && <div className="alert alert-error" role="alert">{alert.msg}</div>}
                 {(() => {
                   const urlLower = previewDocUrl.url.toLowerCase();
                   const isPdf =
@@ -1738,47 +1683,6 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                             />
                           </object>
                         </div>
-
-                        <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => {
-                              if (previewDocUrl.url.startsWith('data:')) {
-                                try {
-                                  const parts = previewDocUrl.url.split(',');
-                                  const mimeMatch = parts[0].match(/:(.*?);/);
-                                  const mime = mimeMatch ? mimeMatch[1] : 'application/pdf';
-                                  const bstr = atob(parts[1]);
-                                  let n = bstr.length;
-                                  const u8arr = new Uint8Array(n);
-                                  while (n--) {
-                                    u8arr[n] = bstr.charCodeAt(n);
-                                  }
-                                  const blob = new Blob([u8arr], { type: mime });
-                                  const blobUrl = URL.createObjectURL(blob);
-                                  const win = window.open(blobUrl, '_blank');
-                                  if (!win) {
-                                    const a = document.createElement('a');
-                                    a.href = blobUrl;
-                                    a.download = `${previewDocUrl.title.replace(/[^a-z0-9]/gi, '_')}.pdf`;
-                                    a.click();
-                                  }
-                                } catch {
-                                  const a = document.createElement('a');
-                                  a.href = previewDocUrl.url;
-                                  a.download = `${previewDocUrl.title.replace(/[^a-z0-9]/gi, '_')}.pdf`;
-                                  a.click();
-                                }
-                              } else {
-                                window.open(previewDocUrl.url, '_blank');
-                              }
-                            }}
-                            style={{ fontSize: 13, padding: '8px 18px' }}
-                          >
-                            Open / Download PDF Document ↗
-                          </button>
-                        </div>
                       </div>
                     );
                   }
@@ -1786,6 +1690,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                   return (
                     <div>
                       <img
+                        key={previewDocUrl.url}
                         src={previewDocUrl.url}
                         alt="Document Scan Preview"
                         onError={(e) => {
@@ -1796,7 +1701,7 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                         style={{ maxWidth: '100%', maxHeight: '600px', borderRadius: 8, boxShadow: '0 4px 20px rgba(0,0,0,0.12)' }}
                       />
 
-                      {/* Interactive Fallback Container with Camera & Upload Actions */}
+                      {/* Interactive Fallback Container with Upload Actions */}
                       <div
                         id="modal-fallback-card"
                         style={{
@@ -1816,16 +1721,6 @@ const SavingsAccounts: React.FC<SavingsAccountsProps> = ({ user, onLogout, onTog
                           Select your scan photo or PDF below to attach and view directly!
                         </div>
                         <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-                          <label className="btn btn-primary btn-lg" style={{ cursor: 'pointer', margin: 0 }}>
-                            <Camera size={18} /> Take Camera Photo
-                            <input
-                              type="file"
-                              accept="image/*"
-                              capture="environment"
-                              style={{ display: 'none' }}
-                              onChange={handleModalPhotoUpload}
-                            />
-                          </label>
                           <label className="btn btn-secondary btn-lg" style={{ cursor: 'pointer', margin: 0 }}>
                             <Upload size={18} /> Upload File
                             <input
