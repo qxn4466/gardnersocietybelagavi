@@ -388,10 +388,23 @@ class ShopSellingRateOut(ShopSellingRateCreate):
 
 
 # 2. Shop Tax Invoice
+class ShopTaxInvoiceLine(BaseModel):
+    product_name: str = Field(min_length=1, max_length=250)
+    hsn_code: Optional[str] = Field(default="3808", max_length=50)
+    qty: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    rate: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    sgst_rate: Decimal = Field(default=Decimal("9.00"), ge=0, le=100, decimal_places=2)
+    cgst_rate: Decimal = Field(default=Decimal("9.00"), ge=0, le=100, decimal_places=2)
+    amount: Optional[Decimal] = None
+    sgst_amount: Optional[Decimal] = None
+    cgst_amount: Optional[Decimal] = None
+    total_amount: Optional[Decimal] = None
+
+
 class ShopTaxInvoiceCreate(BaseModel):
     date: date
     invoice_no: Optional[str] = None
-    customer_name: str
+    customer_name: str = Field(min_length=1, max_length=250)
     customer_phone: Optional[str] = None
     product_name: str
     hsn_code: Optional[str] = "3808"
@@ -405,6 +418,7 @@ class ShopTaxInvoiceCreate(BaseModel):
     total_amount: Optional[Decimal] = Decimal("0.00")
     doc_path: Optional[str] = None
     created_by: Optional[str] = None
+    items: List[ShopTaxInvoiceLine] = Field(default_factory=list, max_length=100)
 
 
 class ShopTaxInvoiceOut(ShopTaxInvoiceCreate):

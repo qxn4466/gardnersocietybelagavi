@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { isAxiosError } from 'axios';
 import { Printer, Save, Plus, Trash2, Edit, CheckCircle2, AlertCircle, Calendar, Search, Receipt, X, Languages, Check, FolderPlus, Zap, Loader2, Table, List } from 'lucide-react';
-import { createShopTaxInvoice, updateShopTaxInvoice, fetchShopTaxInvoices, deleteShopTaxInvoice, generate30DaysTestData } from '../../api/client';
+import { createShopTaxInvoice, updateShopTaxInvoice, fetchShopTaxInvoices, deleteShopTaxInvoice, generate30DaysTestData, reserveShopTaxInvoiceNo, uploadTransactionAttachment, getFileUrl } from '../../api/client';
 
 
-import type { ShopTaxInvoice, User } from '../../types';
+import type { ShopTaxInvoice, ShopTaxInvoiceCreate, User } from '../../types';
 import { PESTICIDE_PRODUCT_LIST } from '../../types';
 import { useTranslation } from '../../hooks/useTranslation';
 import { translateToMarathi, getMarathiItem } from '../../utils/translator';
@@ -31,10 +32,31 @@ interface TaxInvoiceRow {
   total_amount: number;
 }
 
-const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
+const invoiceItems = (invoice: ShopTaxInvoice) => invoice.items?.length ? invoice.items : [invoice];
+const invoiceDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+function invoiceError(error: unknown, action: string) {
+  if (!isAxiosError(error)) return error instanceof Error ? `${action}: ${error.message}` : action;
+  if (!error.response) return `${action}. The server could not be reached.`;
+  const { status, data } = error.response;
+  if (status === 413) return `${action}. The attachment exceeds the upload limit.`;
+  if (typeof data?.detail === 'string') return data.detail;
+  if (Array.isArray(data?.detail)) {
+    const messages = data.detail.map(({ loc, msg }: { loc?: (string | number)[]; msg?: string }) => {
+      const field = loc?.slice(1).map(part => typeof part === 'number' ? part + 1 : part.replace(/_/g, ' ')).join(' → ');
+      return [field, msg].filter(Boolean).join(': ');
+    }).filter(Boolean);
+    if (messages.length) return messages.join(' · ');
+  }
+  return `${action} (HTTP ${status}).`;
+}
+
+const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
   const { lang } = useTranslation();
-  const today = new Date().toISOString().split('T')[0];
-  const firstDay = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
+  const today = invoiceDay.format(new Date());
+  const firstDay = `${today.slice(0, 7)}-01`;
 
   const [editingId, setEditingId] = useState<number | null>(null);
 
@@ -42,6 +64,9 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
   const [invoiceNo, setInvoiceNo] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [docPath, setDocPath] = useState('');
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [viewMode, setViewMode] = useState<'excel' | 'vertical'>(() => {
     return (localStorage.getItem('bgs_shop_tax_view_mode') as 'excel' | 'vertical') || 'excel';
@@ -109,18 +134,12 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
 
   useEffect(() => {
     loadHistory();
-    setInvoiceNo(`STX-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
   }, [startDate, endDate, editParam]);
 
   useEffect(() => {
     if (editParam && history.length > 0 && loadedEditRef.current !== editParam) {
-      const numericId = parseInt(editParam);
-      const match = history.find(h =>
-        h.id === numericId ||
-        h.invoice_no === editParam ||
-        (h.invoice_no && editParam.includes(h.invoice_no)) ||
-        (h.invoice_no && h.invoice_no.includes(editParam))
-      );
+      const match = history.find(h => h.invoice_no === editParam || `STX-${h.invoice_no}` === editParam)
+        ?? history.find(h => String(h.id) === editParam);
       if (match) {
         loadedEditRef.current = editParam;
         handleEdit(match);
@@ -134,8 +153,8 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
         ? await fetchShopTaxInvoices()
         : await fetchShopTaxInvoices(startDate, endDate);
       setHistory(data);
-    } catch {
-      // ignore
+    } catch (error) {
+      setMsg({ type: 'error', text: invoiceError(error, 'Could not load the invoice records') });
     }
   };
 
@@ -189,9 +208,17 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
   const grandTotal = items.reduce((s, r) => s + (r.total_amount || 0), 0);
 
   const handleReset = () => {
+    if (generating || loading) return;
+    resetInvoice();
+  };
+
+  const resetInvoice = () => {
     setEditingId(null);
     setDate(today);
-    setInvoiceNo(`STX-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
+    setInvoiceNo('');
+    setDocPath('');
+    setDocFile(null);
+    setSaveStatus(null);
     setCustomerName('');
     setItems([
       {
@@ -216,28 +243,22 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
     setDate(inv.date);
     setInvoiceNo(inv.invoice_no);
     setCustomerName(inv.customer_name);
-    const baseAmt = safeNum(inv.amount);
-    const sgstPct = safeNum(inv.sgst_rate) || 9;
-    const sgstAmt = safeNum(inv.sgst_amount) || ((baseAmt * sgstPct) / 100);
-    const cgstPct = safeNum(inv.cgst_rate) || 9;
-    const cgstAmt = safeNum(inv.cgst_amount) || ((baseAmt * cgstPct) / 100);
-    const totAmt = safeNum(inv.total_amount) || (baseAmt + sgstAmt + cgstAmt);
-
-    setItems([
-      {
-        id: inv.id.toString(),
-        product_name: inv.product_name || PESTICIDE_PRODUCT_LIST[0],
-        hsn_code: inv.hsn_code || '3808',
-        qty: safeNum(inv.qty) || 1,
-        rate: safeNum(inv.rate),
-        amount: baseAmt,
-        sgst_rate: sgstPct,
-        sgst_amount: sgstAmt,
-        cgst_rate: cgstPct,
-        cgst_amount: cgstAmt,
-        total_amount: totAmt,
-      }
-    ]);
+    setSaveStatus(null);
+    setDocPath(inv.doc_path || '');
+    setDocFile(null);
+    setItems(invoiceItems(inv).map((item, index) => ({
+      id: `${inv.id}-${index}`,
+      product_name: item.product_name,
+      hsn_code: item.hsn_code || '3808',
+      qty: safeNum(item.qty),
+      rate: safeNum(item.rate),
+      amount: safeNum(item.amount ?? Number(item.qty) * Number(item.rate)),
+      sgst_rate: safeNum(item.sgst_rate ?? 9),
+      sgst_amount: safeNum(item.sgst_amount),
+      cgst_rate: safeNum(item.cgst_rate ?? 9),
+      cgst_amount: safeNum(item.cgst_amount),
+      total_amount: safeNum(item.total_amount ?? item.amount),
+    })));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -277,79 +298,115 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customerName.trim()) {
-      setMsg({ type: 'error', text: lang === 'mr' ? 'कृपया ग्राहकाचे नाव प्रविष्ट करा.' : 'Please enter Customer Name.' });
+  const handleGenerate = async () => {
+    if (editingId || generating || loading || !date) return;
+    setGenerating(true);
+    setSaveStatus(null);
+    try {
+      const reserved = await reserveShopTaxInvoiceNo(date);
+      setInvoiceNo(reserved.invoice_no);
+    } catch (error) {
+      setSaveStatus({ type: 'error', text: invoiceError(error, 'Could not generate invoice number') });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const changeInvoiceDate = (value: string) => {
+    setDate(value);
+    if (!editingId) setInvoiceNo('');
+    setSaveStatus(null);
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (loading || generating) return;
+    if (!date) {
+      setSaveStatus({ type: 'error', text: lang === 'mr' ? 'कृपया दिनांक निवडा.' : 'Select the invoice date.' });
       return;
     }
-    if (grandTotal <= 0) {
-      setMsg({ type: 'error', text: lang === 'mr' ? 'कृपया प्रमाण व दर प्रविष्ट करा.' : 'Please enter valid Qty and Rate for items.' });
+    if (!editingId && !invoiceNo) {
+      setSaveStatus({ type: 'error', text: lang === 'mr' ? 'जतन करण्यापूर्वी क्रमांक तयार करा.' : 'Click Generate to get an invoice number before saving.' });
+      return;
+    }
+    if (!customerName.trim()) {
+      setSaveStatus({ type: 'error', text: lang === 'mr' ? 'कृपया ग्राहकाचे नाव प्रविष्ट करा.' : 'Enter the customer name.' });
+      return;
+    }
+    const invalidItem = items.findIndex(item => !item.product_name.trim() || Number(item.qty) <= 0 || Number(item.rate) <= 0);
+    if (invalidItem !== -1) {
+      setSaveStatus({ type: 'error', text: lang === 'mr'
+        ? `वस्तू ${invalidItem + 1}: नाव, प्रमाण आणि दर भरा.`
+        : `Item ${invalidItem + 1}: enter a product name, quantity and rate greater than zero.` });
       return;
     }
 
     setLoading(true);
-    setMsg(null);
+    setSaveStatus(null);
     try {
-      if (editingId) {
-        const item = items[0];
-        await updateShopTaxInvoice(editingId, {
-          date,
-          invoice_no: invoiceNo,
-          customer_name: customerName.trim(),
-          product_name: item.product_name,
-          hsn_code: item.hsn_code,
-          qty: Number(item.qty) || 1,
-          rate: Number(item.rate) || 0,
-          amount: item.amount,
-          sgst_rate: Number(item.sgst_rate) || 0,
-          sgst_amount: item.sgst_amount,
-          cgst_rate: Number(item.cgst_rate) || 0,
-          cgst_amount: item.cgst_amount,
-          total_amount: item.total_amount,
-          created_by: user?.username || 'shopkeeper',
-        });
-        setMsg({
-          type: 'success',
-          text: lang === 'mr' ? 'टॅक्स इनव्हॉईस अपडेट केले!' : 'Shop Tax Invoice updated successfully!'
-        });
-      } else {
-        for (const item of items) {
-          if (item.total_amount > 0 || item.amount > 0) {
-            await createShopTaxInvoice({
-              date,
-              invoice_no: invoiceNo,
-              customer_name: customerName.trim(),
-              product_name: item.product_name,
-              hsn_code: item.hsn_code,
-              qty: Number(item.qty) || 1,
-              rate: Number(item.rate) || 0,
-              amount: item.amount,
-              sgst_rate: Number(item.sgst_rate) || 0,
-              sgst_amount: item.sgst_amount,
-              cgst_rate: Number(item.cgst_rate) || 0,
-              cgst_amount: item.cgst_amount,
-              total_amount: item.total_amount,
-              created_by: user?.username || 'shopkeeper',
-            });
-            recordSale(item.product_name, Number(item.qty) || 1, Number(item.rate) || 0, date);
-          }
-        }
-        setMsg({
-          type: 'success',
-          text: (lang === 'mr' ? 'टॅक्स इनव्हॉईस जतन केले!' : 'Shop Tax Invoice saved successfully!') +
-            (lang === 'mr' ? ' (ऑटो-कीटकनाशके नोंदवहीत जोडली गेली)' : ' (Auto-posted to Pesticide Register if applicable)')
-        });
+      const attachment = docFile ? (await uploadTransactionAttachment(docFile)).filepath : docPath;
+      if (docFile) {
+        setDocPath(attachment);
+        setDocFile(null);
       }
-
-      loadHistory();
-      handleReset();
-    } catch {
-      setMsg({ type: 'error', text: lang === 'mr' ? 'टॅक्स इनव्हॉईस जतन करताना त्रुटी आली.' : 'Error saving shop tax invoice.' });
+      const payload: ShopTaxInvoiceCreate = {
+        date, invoice_no: invoiceNo, customer_name: customerName.trim(),
+        product_name: items[0].product_name,
+        doc_path: attachment || undefined,
+        items: items.map(item => ({
+          product_name: item.product_name.trim(),
+          hsn_code: item.hsn_code,
+          qty: Number(item.qty),
+          rate: Number(item.rate),
+          sgst_rate: Number(item.sgst_rate),
+          cgst_rate: Number(item.cgst_rate),
+        })),
+      };
+      const saved = editingId
+        ? await updateShopTaxInvoice(editingId, payload)
+        : await createShopTaxInvoice(payload);
+      if (!editingId) {
+        for (const item of items) {
+          try { recordSale(item.product_name, Number(item.qty), Number(item.rate), date); }
+          catch { /* The invoice and server stock changes are already saved. */ }
+        }
+      }
+      setHistory(previous => [saved, ...previous.filter(invoice => invoice.id !== saved.id)]);
+      setStartDate(previous => previous && saved.date < previous ? saved.date : previous);
+      setEndDate(previous => previous && saved.date > previous ? saved.date : previous);
+      setSearchTerm('');
+      resetInvoice();
+      setSaveStatus({ type: 'success', text: lang === 'mr'
+        ? `टॅक्स इनव्हॉईस ${saved.invoice_no} जतन झाला.`
+        : `Shop Tax Invoice ${saved.invoice_no} saved successfully.` });
+    } catch (error) {
+      setSaveStatus({ type: 'error', text: invoiceError(error, 'Could not save the shop tax invoice') });
     } finally {
       setLoading(false);
     }
   };
+
+  const invoiceNumberField = (
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <input type="text" className="form-input" style={{ width: 175, fontWeight: 700, color: '#2563eb' }}
+        aria-label={lang === 'mr' ? 'इनव्हॉईस क्रमांक' : 'Invoice number'} value={invoiceNo} readOnly
+        placeholder={lang === 'mr' ? 'क्रमांक तयार करा' : 'Click Generate'} />
+      {!editingId && <button type="button" className="btn btn-secondary" onClick={handleGenerate} disabled={generating || loading || !date || !!invoiceNo}>
+        {generating ? (lang === 'mr' ? 'तयार होत आहे…' : 'Generating…') : (lang === 'mr' ? 'क्रमांक तयार करा' : 'Generate')}
+      </button>}
+    </div>
+  );
+
+  const submitStatus = (
+    <div role="status" aria-atomic="true">
+      {saveStatus && (
+        <div className={`alert alert-${saveStatus.type}`} style={{ margin: 0, padding: '8px 12px', overflowWrap: 'anywhere' }}>
+          {saveStatus.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+          {saveStatus.text}
+        </div>
+      )}
+    </div>
+  );
 
   const handleDelete = async (id: number) => {
     if (!window.confirm(lang === 'mr' ? 'तुम्हाला हा इनव्हॉईस हटवायचा आहे का?' : 'Are you sure you want to delete this tax invoice?')) return;
@@ -504,7 +561,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
       )}
 
       {/* Entry Form */}
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} noValidate>
         {/* ═══════════════════════════════════════════════════════════════ */}
         {/* MODE 1: EXCEL SPREADSHEET GRID VIEW (Vertically Aligned)       */}
         {/* ═══════════════════════════════════════════════════════════════ */}
@@ -544,14 +601,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                       <span className="required" style={{ color: '#dc2626', fontWeight: 800 }}>*</span>
                     </td>
                     <td className="excel-col-input">
-                      <input
-                        type="text"
-                        className="form-input"
-                        style={{ maxWidth: 280, height: 38, fontWeight: 700, color: '#4f46e5' }}
-                        value={invoiceNo}
-                        onChange={e => setInvoiceNo(e.target.value)}
-                        required
-                      />
+                      {invoiceNumberField}
                     </td>
                     <td className="excel-col-tools">
                       <span style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>{invoiceNo}</span>
@@ -570,7 +620,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                         type="date"
                         className="form-input"
                         value={date}
-                        onChange={e => setDate(e.target.value)}
+                        disabled={generating || loading} onChange={e => changeInvoiceDate(e.target.value)}
                         required
                         style={{ maxWidth: 260, height: 38 }}
                       />
@@ -962,13 +1012,13 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                         style={{ maxWidth: 320, padding: '3px 6px', fontSize: 12 }}
                         onChange={e => {
                           const file = e.target.files?.[0];
-                          if (file) setDocPath(file.name);
+                          if (file) setDocFile(file);
                         }}
                       />
                     </td>
                     <td className="excel-col-tools">
-                      {docPath ? (
-                        <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 600 }}>Attached: {docPath}</span>
+                      {docFile || docPath ? (
+                        <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 600 }}>Attached: {docFile?.name || docPath.split('/').pop()}</span>
                       ) : (
                         <span style={{ fontSize: 11, color: '#94a3b8' }}>Optional image or PDF</span>
                       )}
@@ -982,6 +1032,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                         <button type="submit" className="btn btn-primary" disabled={loading} style={{ background: '#4f46e5', borderColor: '#4f46e5' }}>
                           <Save size={16} /> {loading ? (lang === 'mr' ? 'जतन होत आहे...' : 'Saving...') : (editingId ? (lang === 'mr' ? 'अपडेट करा' : 'Update Invoice') : (lang === 'mr' ? 'टॅक्स इनव्हॉईस जतन करा' : 'Save Tax Invoice'))}
                         </button>
+                        {submitStatus}
                         <button
                           type="button"
                           className="btn btn-secondary"
@@ -1020,11 +1071,11 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
             <div className="form-grid-4" style={{ marginBottom: 16 }}>
           <div className="form-group">
             <label className="form-label">{lang === 'mr' ? 'इनव्हॉईस क्र. (Invoice No)' : 'Invoice No.'}</label>
-            <input type="text" className="form-input" style={{ fontWeight: 700, color: '#2563eb' }} value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} required />
+            {invoiceNumberField}
           </div>
           <div className="form-group">
             <label className="form-label">{lang === 'mr' ? 'दिनांक (Date)' : 'Date'}</label>
-            <input type="date" className="form-input" value={date} onChange={e => setDate(e.target.value)} required />
+            <input type="date" className="form-input" value={date} disabled={generating || loading} onChange={e => changeInvoiceDate(e.target.value)} required />
           </div>
           <div className="form-group" style={{ gridColumn: 'span 2' }}>
             <label className="form-label">{lang === 'mr' ? 'ग्राहक नाव (Customer Name)' : 'Customer Name'}</label>
@@ -1212,16 +1263,17 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
             style={{ width: 'auto', padding: '3px 6px', fontSize: 12 }}
             onChange={e => {
               const file = e.target.files?.[0];
-              if (file) setDocPath(file.name);
+              if (file) setDocFile(file);
             }}
           />
-          {docPath && <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 600 }}>Attached: {docPath}</span>}
+          {(docFile || docPath) && <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 600 }}>Attached: {docFile?.name || docPath.split('/').pop()}</span>}
         </div>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
           <button type="submit" className="btn btn-primary" disabled={loading} style={{ background: '#2563eb', borderColor: '#2563eb' }}>
             <Save size={16} /> {loading ? (lang === 'mr' ? 'जतन होत आहे...' : 'Saving...') : (editingId ? (lang === 'mr' ? 'अपडेट करा' : 'Update Invoice') : (lang === 'mr' ? 'टॅक्स इनव्हॉईस जतन करा' : 'Save Tax Invoice'))}
           </button>
+          {submitStatus}
           <button
             type="button"
             className="btn btn-secondary"
@@ -1249,7 +1301,8 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
       </form>
 
       {/* History Register */}
-      <div style={{ marginTop: 30, borderTop: '1px solid var(--border-subtle)', paddingTop: 20 }}>
+      <section aria-label="Shop Tax Invoice Records" style={{ marginTop: 30, borderTop: '1px solid var(--border-subtle)', paddingTop: 20 }}>
+        <h4 style={{ marginBottom: 12 }}>{lang === 'mr' ? 'टॅक्स इनव्हॉईस नोंदी' : 'Shop Tax Invoice Records'}</h4>
         <div className="filter-bar" style={{ marginBottom: 16 }}>
           <div className="filter-bar-group">
             <Calendar size={16} color="#2563eb" />
@@ -1282,16 +1335,16 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
           const totalInvoiceSales = filteredHistory.reduce((acc, r) => {
             const qty = safeNum(r.qty);
             const rate = safeNum(r.rate);
-            const base = qty * rate;
+            const base = r.items?.length ? safeNum(r.amount) : qty * rate;
             const sgst = safeNum(r.sgst_amount ?? (base * 0.09));
             const cgst = safeNum(r.cgst_amount ?? (base * 0.09));
             const tot = safeNum(r.total_amount ?? (base + sgst + cgst));
             return acc + tot;
           }, 0);
 
-          const totalBasePurchases = filteredHistory.reduce((acc, r) => acc + (safeNum(r.qty) * safeNum(r.rate)), 0);
+          const totalBasePurchases = filteredHistory.reduce((acc, r) => acc + (r.items?.length ? safeNum(r.amount) : safeNum(r.qty) * safeNum(r.rate)), 0);
           const totalTaxCollected = filteredHistory.reduce((acc, r) => {
-            const base = safeNum(r.qty) * safeNum(r.rate);
+            const base = r.items?.length ? safeNum(r.amount) : safeNum(r.qty) * safeNum(r.rate);
             return acc + safeNum(r.sgst_amount ?? (base * 0.09)) + safeNum(r.cgst_amount ?? (base * 0.09));
           }, 0);
 
@@ -1356,9 +1409,10 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                     const n = parseFloat(String(val));
                     return isNaN(n) ? 0 : n;
                   };
-                  const qty = safeNum(row.qty);
+                  const lines = invoiceItems(row);
+                  const qty = lines.reduce((sum, item) => sum + safeNum(item.qty), 0);
                   const rate = safeNum(row.rate);
-                  const base = qty * rate;
+                  const base = row.items?.length ? safeNum(row.amount) : qty * rate;
                   const sgstVal = safeNum(row.sgst_amount ?? (base * 0.09));
                   const cgstVal = safeNum(row.cgst_amount ?? (base * 0.09));
                   const totalVal = safeNum(row.total_amount ?? (base + sgstVal + cgstVal));
@@ -1368,16 +1422,18 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                       <td style={{ fontWeight: 600 }}>{row.invoice_no}</td>
                       <td>{row.date}</td>
                       <td style={{ fontWeight: 600 }}>{row.customer_name}</td>
-                      <td>{lang === 'mr' ? getMarathiItem(row.product_name) : row.product_name}</td>
+                      <td>{lines.map((item, index) => (
+                        <div key={index}>{lang === 'mr' ? getMarathiItem(item.product_name) : item.product_name}</div>
+                      ))}</td>
                       <td style={{ fontWeight: 600, color: '#475569' }}>{row.pack_size || '1 Ltr / Pkt'}</td>
                       <td>{qty}</td>
-                      <td>₹{rate.toFixed(2)}</td>
+                      <td>{lines.length === 1 ? `₹${rate.toFixed(2)}` : '—'}</td>
                       <td>₹{sgstVal.toFixed(2)}</td>
                       <td>₹{cgstVal.toFixed(2)}</td>
                       <td style={{ textAlign: 'right', fontWeight: 700, color: '#2563eb' }}>₹{totalVal.toFixed(2)}</td>
                       <td>
                         {row.doc_path ? (
-                          <a href={`#`} onClick={(e) => { e.preventDefault(); alert(`Downloading attachment: ${row.doc_path}`); }} className="btn btn-secondary btn-sm" style={{ fontSize: 11, padding: '2px 6px' }}>
+                          <a href={getFileUrl(row.doc_path)} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm" style={{ fontSize: 11, padding: '2px 6px' }}>
                             📎 Doc
                           </a>
                         ) : (
@@ -1402,7 +1458,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
             </table>
           </div>
         )}
-      </div>
+      </section>
 
       {/* Single Invoice Print Modal */}
       {selectedInvoiceForPrint && (
@@ -1445,7 +1501,6 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <div><strong>Date:</strong> {selectedInvoiceForPrint.date}</div>
-                  <div><strong>HSN Code:</strong> {selectedInvoiceForPrint.hsn_code || '3808'}</div>
                 </div>
               </div>
 
@@ -1456,21 +1511,23 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = ({ user }) => {
                     <th style={{ border: '1px solid #000', padding: 6 }}>Qty</th>
                     <th style={{ border: '1px solid #000', padding: 6 }}>Rate (₹)</th>
                     <th style={{ border: '1px solid #000', padding: 6 }}>Base Amt (₹)</th>
-                    <th style={{ border: '1px solid #000', padding: 6 }}>SGST ({selectedInvoiceForPrint.sgst_rate}%)</th>
-                    <th style={{ border: '1px solid #000', padding: 6 }}>CGST ({selectedInvoiceForPrint.cgst_rate}%)</th>
+                    <th style={{ border: '1px solid #000', padding: 6 }}>SGST (₹)</th>
+                    <th style={{ border: '1px solid #000', padding: 6 }}>CGST (₹)</th>
                     <th style={{ border: '1px solid #000', padding: 6, textAlign: 'right' }}>Total (₹)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td style={{ border: '1px solid #000', padding: 6, fontWeight: 'bold' }}>{selectedInvoiceForPrint.product_name}</td>
-                    <td style={{ border: '1px solid #000', padding: 6 }}>{selectedInvoiceForPrint.qty}</td>
-                    <td style={{ border: '1px solid #000', padding: 6 }}>₹{Number(selectedInvoiceForPrint.rate).toFixed(2)}</td>
-                    <td style={{ border: '1px solid #000', padding: 6 }}>₹{Number(selectedInvoiceForPrint.amount).toFixed(2)}</td>
-                    <td style={{ border: '1px solid #000', padding: 6 }}>₹{Number(selectedInvoiceForPrint.sgst_amount).toFixed(2)}</td>
-                    <td style={{ border: '1px solid #000', padding: 6 }}>₹{Number(selectedInvoiceForPrint.cgst_amount).toFixed(2)}</td>
-                    <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right', fontWeight: 'bold' }}>₹{Number(selectedInvoiceForPrint.total_amount).toFixed(2)}</td>
+                  {invoiceItems(selectedInvoiceForPrint).map((item, index) => (
+                  <tr key={index}>
+                    <td style={{ border: '1px solid #000', padding: 6, fontWeight: 'bold' }}>{item.product_name} · HSN {item.hsn_code || '3808'}</td>
+                    <td style={{ border: '1px solid #000', padding: 6 }}>{item.qty}</td>
+                    <td style={{ border: '1px solid #000', padding: 6 }}>₹{safeNum(item.rate).toFixed(2)}</td>
+                    <td style={{ border: '1px solid #000', padding: 6 }}>₹{safeNum(item.amount).toFixed(2)}</td>
+                    <td style={{ border: '1px solid #000', padding: 6 }}>₹{safeNum(item.sgst_amount).toFixed(2)}</td>
+                    <td style={{ border: '1px solid #000', padding: 6 }}>₹{safeNum(item.cgst_amount).toFixed(2)}</td>
+                    <td style={{ border: '1px solid #000', padding: 6, textAlign: 'right', fontWeight: 'bold' }}>₹{safeNum(item.total_amount).toFixed(2)}</td>
                   </tr>
+                  ))}
                 </tbody>
               </table>
 

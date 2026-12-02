@@ -1,4 +1,5 @@
 from datetime import datetime, date
+import json
 from decimal import Decimal
 from sqlalchemy import (
     Column, Integer, String, Text, Date, Numeric, Boolean,
@@ -302,9 +303,28 @@ class ShopTaxInvoice(Base):
     qty = Column(Numeric(10, 2), nullable=False, default=1.0)
     rate = Column(Numeric(12, 2), nullable=False, default=0.0)
     amount = Column(Numeric(12, 2), nullable=False, default=0.0)
+    sgst_rate = Column(Numeric(5, 2), nullable=True)
+    sgst_amount = Column(Numeric(12, 2), nullable=True)
+    cgst_rate = Column(Numeric(5, 2), nullable=True)
+    cgst_amount = Column(Numeric(12, 2), nullable=True)
+    total_amount = Column(Numeric(12, 2), nullable=True)
+    line_items = Column(Text, nullable=True)
     doc_path = Column(String(500), nullable=True)
     created_by = Column(String(100), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
+
+    @property
+    def items(self):
+        return json.loads(self.line_items) if self.line_items else []
+
+
+class ShopTaxInvoiceReservation(Base):
+    __tablename__ = "shop_tax_invoice_reservations"
+
+    serial = Column(Integer, primary_key=True, autoincrement=False)
+    invoice_date = Column(Date, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    used = Column(Boolean, nullable=False, default=False)
 
 
 class ShopRetailBill(Base):
@@ -346,6 +366,7 @@ class PesticideSaleEntry(Base):
     remarks = Column(Text, nullable=True)
     doc_path = Column(String(500), nullable=True)
     created_by = Column(String(100), nullable=True)
+    created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
 

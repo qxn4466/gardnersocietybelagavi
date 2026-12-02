@@ -407,6 +407,9 @@ export const uploadCashierReceipt = (file: File): Promise<{ filename: string; fi
 export const fetchNextShopTaxInvoiceNo = (date?: string): Promise<{ invoice_no: string }> =>
   api.get('/shopkeeper/next-tax-invoice-no', { params: { v_date: date } }).then(r => r.data);
 
+export const reserveShopTaxInvoiceNo = (date: string): Promise<{ invoice_no: string }> =>
+  api.post('/shopkeeper/tax-invoices/reserve', null, { params: { v_date: date } }).then(r => r.data);
+
 export const fetchNextShopRetailBillNo = (date?: string): Promise<{ bill_no: string }> =>
   api.get('/shopkeeper/next-retail-bill-no', { params: { v_date: date } }).then(r => r.data);
 

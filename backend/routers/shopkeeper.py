@@ -1,16 +1,19 @@
 from typing import List, Optional
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
+import json
+import re
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, text
+from sqlalchemy.exc import DataError, IntegrityError
 from numbering import acquire_numbering_lock, ensure_free
 from database import get_db
 from routers.auth import require_user
-from models import ShopSellingRateEntry, ShopTaxInvoice, ShopRetailBill, PesticideSaleEntry, PesticideProductMaster, User
+from models import ShopSellingRateEntry, ShopTaxInvoice, ShopTaxInvoiceReservation, ShopRetailBill, PesticideSaleEntry, PesticideProductMaster, User
 from schemas import (
     ShopSellingRateCreate, ShopSellingRateOut,
-    ShopTaxInvoiceCreate, ShopTaxInvoiceOut,
+    ShopTaxInvoiceCreate, ShopTaxInvoiceOut, ShopTaxInvoiceLine,
     ShopRetailBillCreate, ShopRetailBillOut,
     PesticideSaleEntryCreate, PesticideSaleEntryOut,
     ShopkeeperAuditSummary, PesticideProductCreate, PesticideProductOut
@@ -131,6 +134,7 @@ def check_and_auto_post_pesticide(
     source_ref: str,
     created_by: Optional[str],
     created_by_user_id: Optional[int] = None,
+    deduct_stock: bool = True,
 ):
     if prod_name and prod_name.strip():
         pest_entry = PesticideSaleEntry(
@@ -146,16 +150,27 @@ def check_and_auto_post_pesticide(
         )
         db.add(pest_entry)
 
-        deduct_stock_in_selling_rate_book(db, prod_name, qty_val)
+        if deduct_stock:
+            deduct_stock_in_selling_rate_book(db, prod_name, qty_val)
 
 
 # ─── Number Generator Helpers ────────────────────────────────────────────────
 
-def generate_shop_invoice_no(db: Session, v_date: date) -> str:
-    year_str = v_date.strftime("%Y")
-    prefix = f"STX-{year_str}-"
-    count = db.query(ShopTaxInvoice).filter(ShopTaxInvoice.invoice_no.like(f"{prefix}%")).count()
-    return f"{prefix}{count + 1:04d}"
+def lock_shop_invoice_numbering(db: Session) -> None:
+    if db.get_bind().dialect.name == "sqlite":
+        db.execute(text("BEGIN IMMEDIATE"))
+    else:
+        acquire_numbering_lock(db)
+
+
+def next_shop_invoice_serial(db: Session) -> int:
+    last_reserved = db.query(func.max(ShopTaxInvoiceReservation.serial)).scalar() or 0
+    existing = db.query(ShopTaxInvoice.invoice_no).filter(func.length(ShopTaxInvoice.invoice_no) == 4)
+    last_saved = max((int(number) for number, in existing if re.fullmatch(r"[0-9]{4}", number)), default=0)
+    serial = max(last_reserved, last_saved) + 1
+    if serial > 9999:
+        raise HTTPException(status_code=409, detail="All four-digit Shop Tax Invoice numbers have been issued.")
+    return serial
 
 
 def generate_shop_retail_bill_no(db: Session, v_date: date) -> str:
@@ -169,8 +184,16 @@ def generate_shop_retail_bill_no(db: Session, v_date: date) -> str:
 
 @router.get("/next-tax-invoice-no")
 def get_next_tax_invoice_no(v_date: Optional[str] = None, db: Session = Depends(get_db)):
-    d = date.fromisoformat(v_date) if v_date else date.today()
-    return {"invoice_no": generate_shop_invoice_no(db, d)}
+    return {"invoice_no": f"{next_shop_invoice_serial(db):04d}"}
+
+
+@router.post("/tax-invoices/reserve")
+def reserve_shop_tax_invoice(v_date: date, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    lock_shop_invoice_numbering(db)
+    serial = next_shop_invoice_serial(db)
+    db.add(ShopTaxInvoiceReservation(serial=serial, invoice_date=v_date, user_id=user.id))
+    db.commit()
+    return {"invoice_no": f"{serial:04d}"}
 
 
 @router.get("/next-retail-bill-no")
@@ -321,113 +344,118 @@ def get_shop_tax_invoices(
     return query.order_by(ShopTaxInvoice.created_at.desc()).all()
 
 
-@router.post("/tax-invoices", response_model=ShopTaxInvoiceOut, status_code=201)
-def create_shop_tax_invoice(payload: ShopTaxInvoiceCreate, db: Session = Depends(get_db), user: User = Depends(require_user)):
-    acquire_numbering_lock(db)
-    inv_no = payload.invoice_no or generate_shop_invoice_no(db, payload.date)
-    inv_no = ensure_free(db, ShopTaxInvoice, ShopTaxInvoice.invoice_no, inv_no,
-                         lambda: generate_shop_invoice_no(db, payload.date))
-    tot_amt = payload.total_amount if (payload.total_amount and payload.total_amount > Decimal("0")) else (payload.amount + (payload.sgst_amount or Decimal("0")) + (payload.cgst_amount or Decimal("0")))
-    
-    record = ShopTaxInvoice(
-        invoice_no=inv_no,
-        date=payload.date,
-        customer_name=payload.customer_name,
-        customer_phone=payload.customer_phone,
-        product_name=payload.product_name,
-        hsn_code=payload.hsn_code or "3808",
-        qty=payload.qty,
-        rate=payload.rate,
-        amount=payload.amount,
-        sgst_rate=payload.sgst_rate or Decimal("9.00"),
-        sgst_amount=payload.sgst_amount or Decimal("0.00"),
-        cgst_rate=payload.cgst_rate or Decimal("9.00"),
-        cgst_amount=payload.cgst_amount or Decimal("0.00"),
-        total_amount=tot_amt,
-        created_by=user.username
-    )
-    db.add(record)
+def invoice_line_values(payload: ShopTaxInvoiceCreate):
+    if not payload.customer_name.strip():
+        raise HTTPException(status_code=422, detail="Enter the customer name.")
+    if not payload.items and (not payload.product_name.strip() or payload.qty <= 0 or payload.rate <= 0):
+        raise HTTPException(status_code=422, detail="Enter a product, quantity and rate greater than zero.")
+    items = payload.items or [ShopTaxInvoiceLine(
+        product_name=payload.product_name, hsn_code=payload.hsn_code, qty=payload.qty, rate=payload.rate,
+        sgst_rate=payload.sgst_rate if payload.sgst_rate is not None else Decimal("9"),
+        cgst_rate=payload.cgst_rate if payload.cgst_rate is not None else Decimal("9"),
+    )]
 
-    check_and_auto_post_pesticide(
-        db=db,
-        date_val=payload.date,
-        customer_name=payload.customer_name,
-        prod_name=payload.product_name,
-        qty_val=payload.qty,
-        rate_val=payload.rate,
-        amt_val=tot_amt,
-        source_ref=f"Tax Invoice {inv_no}",
-        created_by=user.username,
-        created_by_user_id=user.id,
-    )
+    cent = Decimal("0.01")
+    for index, item in enumerate(items, start=1):
+        item.product_name = item.product_name.strip()
+        if not item.product_name:
+            raise HTTPException(status_code=422, detail=f"Item {index}: enter a product name.")
+        item.amount = (item.qty * item.rate).quantize(cent, rounding=ROUND_HALF_UP)
+        item.sgst_amount = (item.amount * item.sgst_rate / 100).quantize(cent, rounding=ROUND_HALF_UP)
+        item.cgst_amount = (item.amount * item.cgst_rate / 100).quantize(cent, rounding=ROUND_HALF_UP)
+        item.total_amount = item.amount + item.sgst_amount + item.cgst_amount
+        if not item.total_amount:
+            raise HTTPException(status_code=422, detail=f"Item {index}: total must be at least ₹0.01.")
+    if sum(item.total_amount for item in items) >= Decimal("10000000000"):
+        raise HTTPException(status_code=422, detail="The invoice total is too large. Reduce the quantity or rate.")
+    return items
 
+
+def tax_invoice_memo(invoice_no: str) -> str:
+    return f"STX-{invoice_no}" if re.fullmatch(r"[0-9]{4}", invoice_no) else invoice_no
+
+
+def save_tax_invoice_record(db: Session, record: ShopTaxInvoice, payload: ShopTaxInvoiceCreate, user: User, *, is_new: bool):
+    items = invoice_line_values(payload)
+    first_item = items[0]
+    record.date = payload.date
+    record.customer_name = payload.customer_name.strip()
+    if "customer_phone" in payload.model_fields_set:
+        record.customer_phone = payload.customer_phone
+    record.product_name = first_item.product_name
+    record.hsn_code = first_item.hsn_code or "3808"
+    record.qty = first_item.qty
+    record.rate = first_item.rate
+    record.amount = sum(item.amount for item in items)
+    record.sgst_rate = first_item.sgst_rate
+    record.sgst_amount = sum(item.sgst_amount for item in items)
+    record.cgst_rate = first_item.cgst_rate
+    record.cgst_amount = sum(item.cgst_amount for item in items)
+    record.total_amount = sum(item.total_amount for item in items)
+    record.line_items = json.dumps([item.model_dump(mode="json") for item in items], ensure_ascii=False)
+    if "doc_path" in payload.model_fields_set:
+        record.doc_path = payload.doc_path
+
+    source = f"Tax Invoice {record.invoice_no}"
+    if not is_new:
+        db.query(PesticideSaleEntry).filter_by(remarks=f"Auto-posted from {source}").delete()
+    for item in items:
+        check_and_auto_post_pesticide(
+            db=db, date_val=record.date, customer_name=record.customer_name, prod_name=item.product_name,
+            qty_val=item.qty, rate_val=item.rate, amt_val=item.total_amount,
+            source_ref=source, created_by=record.created_by, created_by_user_id=user.id, deduct_stock=is_new,
+        )
     sync_shopkeeper_sale_transaction(
-        db=db,
-        memo_no=inv_no,
-        v_date=payload.date,
-        customer_name=payload.customer_name,
-        product_name=payload.product_name,
-        qty=payload.qty,
-        total_amount=tot_amt,
-        remarks=f"Shop Tax Invoice {inv_no}",
-        created_by=user.username,
+        db=db, memo_no=tax_invoice_memo(record.invoice_no), v_date=record.date, customer_name=record.customer_name,
+        product_name=", ".join(item.product_name for item in items), qty=sum(item.qty for item in items),
+        total_amount=record.total_amount, remarks=f"Shop Tax Invoice {record.invoice_no}", created_by=user.username,
         created_by_user_id=user.id,
     )
-
-    db.commit()
+    try:
+        db.commit()
+    except DataError:
+        db.rollback()
+        raise HTTPException(status_code=422, detail="An invoice value exceeds the supported size. Check the quantities, rates and text lengths.")
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The invoice or a linked record conflicts with existing data. Check the invoice register before retrying.")
     db.refresh(record)
     return record
+
+
+@router.post("/tax-invoices", response_model=ShopTaxInvoiceOut, status_code=201)
+def create_shop_tax_invoice(payload: ShopTaxInvoiceCreate, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    if not re.fullmatch(r"[0-9]{4}", payload.invoice_no or ""):
+        raise HTTPException(status_code=422, detail="Click Generate to get a four-digit invoice number before saving.")
+    lock_shop_invoice_numbering(db)
+    reservation = db.get(ShopTaxInvoiceReservation, int(payload.invoice_no))
+    if not reservation or reservation.user_id != user.id or reservation.invoice_date != payload.date:
+        raise HTTPException(status_code=409, detail="Click Generate for the selected invoice date before saving.")
+    if reservation.used:
+        raise HTTPException(status_code=409, detail="This invoice number has already been saved. Check the invoice register.")
+    reservation.used = True
+    record = ShopTaxInvoice(invoice_no=payload.invoice_no, created_by=user.username)
+    db.add(record)
+    return save_tax_invoice_record(db, record, payload, user, is_new=True)
 
 
 @router.put("/tax-invoices/{id}", response_model=ShopTaxInvoiceOut)
 def update_shop_tax_invoice(id: int, payload: ShopTaxInvoiceCreate, db: Session = Depends(get_db), user: User = Depends(require_user)):
-    record = db.query(ShopTaxInvoice).filter(ShopTaxInvoice.id == id).first()
+    lock_shop_invoice_numbering(db)
+    record = db.get(ShopTaxInvoice, id)
     if not record:
-        raise HTTPException(status_code=404, detail="Shop tax invoice not found")
-    
-    acquire_numbering_lock(db)
-    inv_no = payload.invoice_no or record.invoice_no
-    tot_amt = payload.total_amount if (payload.total_amount and payload.total_amount > Decimal("0")) else (payload.amount + (payload.sgst_amount or Decimal("0")) + (payload.cgst_amount or Decimal("0")))
-    
-    record.invoice_no = inv_no
-    record.date = payload.date
-    record.customer_name = payload.customer_name
-    record.customer_phone = payload.customer_phone
-    record.product_name = payload.product_name
-    record.hsn_code = payload.hsn_code or "3808"
-    record.qty = payload.qty
-    record.rate = payload.rate
-    record.amount = payload.amount
-    record.sgst_rate = payload.sgst_rate or Decimal("9.00")
-    record.sgst_amount = payload.sgst_amount or Decimal("0.00")
-    record.cgst_rate = payload.cgst_rate or Decimal("9.00")
-    record.cgst_amount = payload.cgst_amount or Decimal("0.00")
-    record.total_amount = tot_amt
-    
-    sync_shopkeeper_sale_transaction(
-        db=db,
-        memo_no=inv_no,
-        v_date=payload.date,
-        customer_name=payload.customer_name,
-        product_name=payload.product_name,
-        qty=payload.qty,
-        total_amount=tot_amt,
-        remarks=f"Shop Tax Invoice {inv_no}",
-        created_by=user.username,
-        created_by_user_id=user.id,
-    )
-
-    db.commit()
-    db.refresh(record)
-    return record
+        raise HTTPException(status_code=404, detail="Shop tax invoice not found.")
+    return save_tax_invoice_record(db, record, payload, user, is_new=False)
 
 
-@router.delete("/tax-invoices/{id}")
+@router.delete("/tax-invoices/{id}", dependencies=[Depends(require_user)])
 def delete_shop_tax_invoice(id: int, db: Session = Depends(get_db)):
-    record = db.query(ShopTaxInvoice).filter(ShopTaxInvoice.id == id).first()
+    lock_shop_invoice_numbering(db)
+    record = db.get(ShopTaxInvoice, id)
     if not record:
-        raise HTTPException(status_code=404, detail="Shop tax invoice not found")
-    delete_transaction_for_cashier_voucher(db, record.invoice_no)
+        raise HTTPException(status_code=404, detail="Shop tax invoice not found.")
+    delete_transaction_for_cashier_voucher(db, tax_invoice_memo(record.invoice_no))
+    db.query(PesticideSaleEntry).filter_by(remarks=f"Auto-posted from Tax Invoice {record.invoice_no}").delete()
     db.delete(record)
     db.commit()
     return {"message": "Shop tax invoice deleted successfully"}

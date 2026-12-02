@@ -565,10 +565,9 @@ export interface ShopSellingRateCreate {
   created_by?: string;
 }
 
-export interface ShopTaxInvoice {
-  id: number;
+export interface ShopTaxInvoiceItem {  product_name: string;  hsn_code?: string | null;  qty: number;  rate: number;  amount?: number;  sgst_rate?: number;  sgst_amount?: number;  cgst_rate?: number;  cgst_amount?: number;  total_amount?: number;}export interface ShopTaxInvoice {  id: number;
   invoice_no: string;
-  date: string;
+  items?: ShopTaxInvoiceItem[];  date: string;
   customer_name: string;
   customer_phone?: string | null;
   product_name: string;
@@ -590,7 +589,7 @@ export interface ShopTaxInvoice {
 export interface ShopTaxInvoiceCreate {
   date: string;
   invoice_no?: string;
-  customer_name: string;
+  items?: ShopTaxInvoiceItem[];  customer_name: string;
   customer_phone?: string;
   product_name: string;
   pack_size?: string;
