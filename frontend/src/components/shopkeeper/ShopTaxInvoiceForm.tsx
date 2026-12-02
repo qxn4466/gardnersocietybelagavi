@@ -1,3 +1,4 @@
+import ShopAttachmentView from './ShopAttachmentView';
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { shopBillError } from '../../utils/shopBillError';
@@ -439,9 +440,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
 
   const attachmentControls = (url: string, filename: string) => (
     <>
-      <a href={url} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
-        <Eye size={13} /> {lang === 'mr' ? 'पहा' : 'View'}
-      </a>
+      <ShopAttachmentView url={url} filename={filename} marathi={lang === 'mr'} />
       <button type="button" className="btn btn-secondary btn-sm" onClick={() => void downloadAttachment(url, filename)}>
         <Download size={13} /> {lang === 'mr' ? 'डाउनलोड' : 'Download'}
       </button>
