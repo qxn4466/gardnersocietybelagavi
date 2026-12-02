@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Printer, Trash2, CheckCircle2, AlertCircle, Zap, Calendar, Search, BookOpen, Loader2, Info } from 'lucide-react';
 import { fetchAccounts, fetchCashScrollRegister, saveCashScrollOpeningBalance, fetchOffice, generate30DaysCashierTestData, delete30DaysCashierTestData } from '../../api/client';
-import type { AccountMaster, CashScrollDay, CashScrollRegister, User, OfficeMaster } from '../../types';
+import type { AccountMaster, CashScrollDay, CashScrollRegister, CashScrollRegisterEntry, User, OfficeMaster } from '../../types';
 import { useTranslation } from '../../hooks/useTranslation';
 
 interface CashScrollBookFormProps {
@@ -107,8 +107,35 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
   const days = register?.days ?? [];
   const currentDay = days.find(day => day.date === today);
   const displayDays = currentDay ? [currentDay, ...days.filter(day => day.date !== today)] : days;
+  const search = searchTerm.toLowerCase();
+  const matchingDays = displayDays.map(day => ({
+    ...day,
+    entries: day.entries.filter(row =>
+      [row.item_details, row.from_received_paid, row.reference_no].some(value => value?.toLowerCase().includes(search))
+    ),
+  }));
   const accountName = accounts.find(account => account.id === accountId)?.account_name
     ?? (lang === 'mr' ? 'एकत्रित रोख नोंदवही' : 'Combined Cash Register');
+
+  const totalsFooter = (entries: CashScrollRegisterEntry[]) => {
+    let receivedPaise = 0;
+    let paidPaise = 0;
+    for (const entry of entries) {
+      receivedPaise += Math.round(Number(entry.received_amount || 0) * 100);
+      paidPaise += Math.round(Number(entry.paid_amount || 0) * 100);
+    }
+    return (
+      <tfoot>
+        <tr style={{ background: '#eff6ff', fontWeight: 700, borderTop: '1px solid var(--border-subtle)' }}>
+          <th scope="row" colSpan={4} style={{ padding: 6, textAlign: 'left' }}>
+            {lang === 'mr' ? 'एकूण जमा आणि नावे' : 'Total Received and Total Paid'}
+          </th>
+          <td style={{ padding: 6, textAlign: 'right' }}>₹{formatAmount(receivedPaise / 100)}</td>
+          <td style={{ padding: 6, textAlign: 'right' }}>₹{formatAmount(paidPaise / 100)}</td>
+        </tr>
+      </tfoot>
+    );
+  };
 
   const balanceRow = (day: CashScrollDay) => {
     const opening = day.date === today;
@@ -302,18 +329,13 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                 </tr>
               </thead>
               <tbody>
-                {displayDays.map(day => {
-                  const search = searchTerm.toLowerCase();
-                  const matchingEntries = day.entries.filter(row =>
-                    [row.item_details, row.from_received_paid, row.reference_no].some(value => value?.toLowerCase().includes(search))
-                  );
-                  return (
+                {matchingDays.map(day => (
                   <React.Fragment key={day.date}>
                     {day.date === today && balanceRow(day)}
-                    {day.date === today && matchingEntries.length === 0 && (
+                    {day.date === today && day.entries.length === 0 && (
                       <tr><td colSpan={6}>{lang === 'mr' ? 'जुळणाऱ्या नोंदी नाहीत' : 'No matching entries'}</td></tr>
                     )}
-                    {matchingEntries.map((row, idx) => (
+                    {day.entries.map((row, idx) => (
                   <tr
                     key={row.id}
                     style={{
@@ -331,9 +353,9 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                     ))}
                     {day.date < today && balanceRow(day)}
                   </React.Fragment>
-                  );
-                })}
+                ))}
               </tbody>
+              {totalsFooter(matchingDays.flatMap(day => day.entries))}
             </table>
           )}
         </div>
@@ -401,6 +423,7 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
                     </React.Fragment>
                   ))}
                 </tbody>
+                {totalsFooter(displayDays.flatMap(day => day.entries))}
               </table>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', fontSize: 12, fontWeight: 'bold', marginTop: 40 }}>
