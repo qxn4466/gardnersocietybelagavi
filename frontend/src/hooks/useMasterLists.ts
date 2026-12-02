@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchPesticideProducts, createPesticideProduct, fetchListOptions, createListOption } from '../api/client';
 import { PESTICIDE_PRODUCT_LIST } from '../types';
-import { getStoredProducts, addStoredProduct } from '../utils/productStore';
+import { getStoredProducts } from '../utils/productStore';
+import { getMarathiItem, phoneticTransliterate } from '../utils/translator';
+
+const mergeProducts = (...lists: string[][]): string[] =>
+  Array.from(new Map(lists.flat().map(name => [name.toLowerCase(), name])).values());
 
 /**
  * Server-driven product master list (pesticide_product_master).
@@ -15,7 +19,7 @@ export const useProductList = () => {
     try {
       const server = await fetchPesticideProducts();
       const serverNames = (server || []).map((p: { name_en: string }) => p.name_en).filter(Boolean);
-      setProductList(Array.from(new Set([...serverNames, ...PESTICIDE_PRODUCT_LIST, ...getStoredProducts()])));
+      setProductList(previous => mergeProducts(previous, PESTICIDE_PRODUCT_LIST, getStoredProducts(), serverNames));
     } catch {
       // Offline: keep the local list
     }
@@ -25,16 +29,16 @@ export const useProductList = () => {
 
   const addProduct = useCallback(async (name: string) => {
     const trimmed = name.trim();
-    if (!trimmed) return;
-    const localList = addStoredProduct(trimmed);   // local merge (also fires its own POST)
-    setProductList(prev => Array.from(new Set([...prev, trimmed, ...localList])));
+    if (!trimmed) return { ok: false, error: new Error('Enter a product name.') } as const;
     try {
-      await createPesticideProduct(trimmed);       // idempotent on the server (dedupe by name)
-      await refresh();                             // refresh so the new item is listed everywhere
-    } catch {
-      // Offline: the local list already includes the new item
+      const translated = getMarathiItem(trimmed);
+      const product = await createPesticideProduct(trimmed, translated !== trimmed ? translated : phoneticTransliterate(trimmed));
+      setProductList(previous => mergeProducts(previous, [product.name_en]));
+      return { ok: true, name: product.name_en } as const;
+    } catch (error) {
+      return { ok: false, error } as const;
     }
-  }, [refresh]);
+  }, []);
 
   return { productList, setProductList, addProduct, refresh };
 };

@@ -602,7 +602,7 @@ export interface ShopTaxInvoiceCreate {
   cgst_rate?: number;
   cgst_amount?: number;
   total_amount?: number;
-  doc_path?: string;
+  doc_path?: string | null;
   created_by?: string;
 }
 

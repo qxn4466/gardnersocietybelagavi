@@ -16,6 +16,7 @@ interface SearchableComboboxProps {
   lang?: 'en' | 'mr';
   itemTranslations?: Record<string, string>;
   allowCustom?: boolean;
+  showAllOnOpen?: boolean;
 }
 
 export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
@@ -30,9 +31,11 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
   lang = 'en',
   itemTranslations = {},
   allowCustom = true,
+  showAllOnOpen = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filtering, setFiltering] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [dropdownCoords, setDropdownCoords] = useState<{ top: number; left: number; width: number }>({
     top: 0,
@@ -100,7 +103,7 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
 
   // Filter options based on search term
   const filteredOptions = options.filter(opt => {
-    if (!searchTerm.trim()) return true;
+    if (!searchTerm.trim() || (showAllOnOpen && !filtering)) return true;
     const term = searchTerm.toLowerCase().trim();
     const englishMatch = opt.toLowerCase().includes(term);
     const marathiMatch = getLabel(opt).toLowerCase().includes(term);
@@ -123,6 +126,13 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
       if (inputRef.current) inputRef.current.focus();
     }
     setIsOpen(false);
+  };
+  const existingOption = options.some(option => option.trim().toLowerCase() === searchTerm.trim().toLowerCase());
+  const openDropdown = () => {
+    if (disabled || isOpen) return;
+    setFiltering(false);
+    setIsOpen(true);
+    updatePosition();
   };
 
   return (
@@ -151,17 +161,14 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
             value={searchTerm}
             onChange={e => {
               const val = e.target.value;
+              setFiltering(true);
               setSearchTerm(val);
               if (allowCustom) onChange(val);
               if (!isOpen) setIsOpen(true);
               updatePosition();
             }}
-            onFocus={() => {
-              if (!disabled) {
-                setIsOpen(true);
-                updatePosition();
-              }
-            }}
+            onFocus={openDropdown}
+            onClick={openDropdown}
           />
 
           {/* Action icons right inside input */}
@@ -202,7 +209,10 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
               disabled={disabled}
               onClick={() => {
                 setIsOpen(!isOpen);
-                if (!isOpen) updatePosition();
+                if (!isOpen) {
+                  setFiltering(false);
+                  updatePosition();
+                }
               }}
               style={{
                 background: 'none',
@@ -332,7 +342,7 @@ export const SearchableCombobox: React.FC<SearchableComboboxProps> = ({
             )}
 
             {/* Add Custom Particular / Product Option */}
-            {allowCustom && (
+            {allowCustom && (!showAllOnOpen || (!!searchTerm.trim() && !existingOption)) && (
               <div
                 onClick={handleAddNew}
                 style={{

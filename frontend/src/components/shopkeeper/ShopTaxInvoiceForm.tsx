@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { isAxiosError } from 'axios';
-import { Printer, Save, Plus, Trash2, Edit, CheckCircle2, AlertCircle, Calendar, Search, Receipt, X, Languages, Check, FolderPlus, Zap, Loader2, Table, List } from 'lucide-react';
-import { createShopTaxInvoice, updateShopTaxInvoice, fetchShopTaxInvoices, deleteShopTaxInvoice, generate30DaysTestData, reserveShopTaxInvoiceNo, uploadTransactionAttachment, getFileUrl } from '../../api/client';
+import { Printer, Save, Plus, Trash2, Edit, CheckCircle2, AlertCircle, Calendar, Search, Receipt, X, Languages, Check, FolderPlus, Eye, Download, Zap, Loader2, Table, List } from 'lucide-react';
+import { createShopTaxInvoice, updateShopTaxInvoice, fetchShopTaxInvoices, generate30DaysTestData, reserveShopTaxInvoiceNo, uploadTransactionAttachment, getFileUrl } from '../../api/client';
 
 
 import type { ShopTaxInvoice, ShopTaxInvoiceCreate, User } from '../../types';
@@ -65,6 +65,15 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
   const [customerName, setCustomerName] = useState('');
   const [docPath, setDocPath] = useState('');
   const [docFile, setDocFile] = useState<File | null>(null);
+  const [localDocUrl, setLocalDocUrl] = useState('');
+  const attachmentInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!docFile) { setLocalDocUrl(''); return; }
+    const url = URL.createObjectURL(docFile);
+    setLocalDocUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [docFile]);
   const [generating, setGenerating] = useState(false);
   const [saveStatus, setSaveStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -89,18 +98,6 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
 
   // Dynamically manageable products list
   const { productList, addProduct } = useProductList();
-
-  const handleAddNewProduct = (index: number) => {
-    const newProd = window.prompt(
-      lang === 'mr'
-        ? 'नवीन उत्पादनाचे नाव प्रविष्ट करा (उदा. Tata Fungicide, Urea 50kg):'
-        : 'Enter new product name (e.g. Tata Fungicide, Urea 50kg):'
-    );
-    if (newProd && newProd.trim()) {
-      void addProduct(newProd.trim());
-      updateRow(index, 'product_name', newProd.trim());
-    }
-  };
 
   // Multi-item addable grid rows
   const [items, setItems] = useState<TaxInvoiceRow[]>([
@@ -181,23 +178,39 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
     setItems(updated);
   };
 
-  const addRow = () => {
-    setItems([
-      ...items,
-      {
-        id: Date.now().toString(),
-        product_name: PESTICIDE_PRODUCT_LIST[0],
-        hsn_code: '3808',
-        qty: 1,
-        rate: 0,
-        amount: 0,
-        sgst_rate: 9,
-        sgst_amount: 0,
-        cgst_rate: 9,
-        cgst_amount: 0,
-        total_amount: 0,
-      }
-    ]);
+  const newItem = (productName: string): TaxInvoiceRow => ({
+    id: crypto.randomUUID(), product_name: productName, hsn_code: '3808',
+    qty: 1, rate: 0, amount: 0, sgst_rate: 9, sgst_amount: 0, cgst_rate: 9, cgst_amount: 0, total_amount: 0,
+  });
+
+  const addRow = () => setItems(previous => [...previous, newItem(PESTICIDE_PRODUCT_LIST[0])]);
+
+  const addInvoiceProduct = async (name: string, rowId?: string) => {
+    const result = await addProduct(name);
+    if (!result.ok) {
+      setMsg({ type: 'error', text: invoiceError(result.error, 'Could not add the product') });
+      return;
+    }
+    if (rowId) {
+      setItems(previous => previous.map(item =>
+        item.id === rowId && item.product_name.trim().toLowerCase() === name.trim().toLowerCase()
+          ? { ...item, product_name: result.name }
+          : item
+      ));
+    } else {
+      setItems(previous => {
+        const blank = previous.find(item => !item.rate && (!item.product_name || item.product_name === PESTICIDE_PRODUCT_LIST[0]));
+        return blank
+          ? previous.map(item => item.id === blank.id ? { ...item, product_name: result.name } : item)
+          : [...previous, newItem(result.name)];
+      });
+    }
+    setMsg(null);
+  };
+
+  const promptForProduct = () => {
+    const name = window.prompt(lang === 'mr' ? 'नवीन उत्पादनाचे नाव प्रविष्ट करा:' : 'Enter the new product name:');
+    if (name?.trim()) void addInvoiceProduct(name.trim());
   };
 
   const removeRow = (index: number) => {
@@ -218,6 +231,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
     setInvoiceNo('');
     setDocPath('');
     setDocFile(null);
+    if (attachmentInput.current) attachmentInput.current.value = '';
     setSaveStatus(null);
     setCustomerName('');
     setItems([
@@ -246,6 +260,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
     setSaveStatus(null);
     setDocPath(inv.doc_path || '');
     setDocFile(null);
+    if (attachmentInput.current) attachmentInput.current.value = '';
     setItems(invoiceItems(inv).map((item, index) => ({
       id: `${inv.id}-${index}`,
       product_name: item.product_name,
@@ -318,6 +333,11 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
     setSaveStatus(null);
   };
 
+  const changeCustomerName = (value: string) => {
+    setCustomerName(value);
+    setSaveStatus(null);
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (loading || generating) return;
@@ -325,12 +345,12 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
       setSaveStatus({ type: 'error', text: lang === 'mr' ? 'कृपया दिनांक निवडा.' : 'Select the invoice date.' });
       return;
     }
-    if (!editingId && !invoiceNo) {
-      setSaveStatus({ type: 'error', text: lang === 'mr' ? 'जतन करण्यापूर्वी क्रमांक तयार करा.' : 'Click Generate to get an invoice number before saving.' });
-      return;
-    }
     if (!customerName.trim()) {
       setSaveStatus({ type: 'error', text: lang === 'mr' ? 'कृपया ग्राहकाचे नाव प्रविष्ट करा.' : 'Enter the customer name.' });
+      return;
+    }
+    if (!editingId && !invoiceNo) {
+      setSaveStatus({ type: 'error', text: lang === 'mr' ? 'जतन करण्यापूर्वी क्रमांक तयार करा.' : 'Click Generate to get an invoice number before saving.' });
       return;
     }
     const invalidItem = items.findIndex(item => !item.product_name.trim() || Number(item.qty) <= 0 || Number(item.rate) <= 0);
@@ -352,7 +372,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
       const payload: ShopTaxInvoiceCreate = {
         date, invoice_no: invoiceNo, customer_name: customerName.trim(),
         product_name: items[0].product_name,
-        doc_path: attachment || undefined,
+        doc_path: attachment || null,
         items: items.map(item => ({
           product_name: item.product_name.trim(),
           hsn_code: item.hsn_code,
@@ -400,7 +420,10 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
   const submitStatus = (
     <div role="status" aria-atomic="true">
       {saveStatus && (
-        <div className={`alert alert-${saveStatus.type}`} style={{ margin: 0, padding: '8px 12px', overflowWrap: 'anywhere' }}>
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, overflowWrap: 'anywhere',
+          color: saveStatus.type === 'success' ? '#15803d' : '#b91c1c',
+        }}>
           {saveStatus.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
           {saveStatus.text}
         </div>
@@ -408,15 +431,56 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
     </div>
   );
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm(lang === 'mr' ? 'तुम्हाला हा इनव्हॉईस हटवायचा आहे का?' : 'Are you sure you want to delete this tax invoice?')) return;
+  const downloadAttachment = async (url: string, filename: string) => {
     try {
-      await deleteShopTaxInvoice(id);
-      loadHistory();
-    } catch {
-      // ignore
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      setSaveStatus({ type: 'error', text: invoiceError(error, 'Could not download the attachment') });
     }
   };
+
+  const attachmentControls = (url: string, filename: string) => (
+    <>
+      <a href={url} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
+        <Eye size={13} /> {lang === 'mr' ? 'पहा' : 'View'}
+      </a>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={() => void downloadAttachment(url, filename)}>
+        <Download size={13} /> {lang === 'mr' ? 'डाउनलोड' : 'Download'}
+      </button>
+    </>
+  );
+
+  const attachmentField = (
+    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+      <input ref={attachmentInput} type="file" accept="image/*,.pdf" className="form-input"
+        aria-label={lang === 'mr' ? 'कागदपत्र निवडा' : 'Choose attachment'} disabled={loading}
+        style={{ width: 'auto', maxWidth: '100%' }} onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          if (file) setDocFile(file);
+        }} />
+      {(docFile || docPath) && (
+        <>
+          <span style={{ overflowWrap: 'anywhere' }}>{docFile?.name || docPath.split('/').pop()}</span>
+          {(!docFile || localDocUrl) && attachmentControls(docFile ? localDocUrl : getFileUrl(docPath), docFile?.name || docPath.split('/').pop() || 'document')}
+          <button type="button" className="btn btn-danger btn-sm" disabled={loading} onClick={() => {
+            setDocFile(null);
+            setDocPath('');
+            setSaveStatus(null);
+            if (attachmentInput.current) attachmentInput.current.value = '';
+          }}>
+            <Trash2 size={13} /> {lang === 'mr' ? 'कागदपत्र हटवा' : 'Delete attachment'}
+          </button>
+        </>
+      )}
+    </div>
+  );
 
   const filteredHistory = history.filter(row =>
     row.invoice_no.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -643,7 +707,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                         className="form-input"
                         placeholder={lang === 'mr' ? 'ग्राहकाचे नाव प्रविष्ट करा' : 'Customer name'}
                         value={customerName}
-                        onChange={e => setCustomerName(e.target.value)}
+                        onChange={e => changeCustomerName(e.target.value)}
                         required
                         style={{ maxWidth: 420, height: 38 }}
                       />
@@ -671,18 +735,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                             type="button"
                             className="btn btn-secondary btn-sm"
                             style={{ background: '#fff', color: '#3730a3', borderColor: '#a5b4fc', fontSize: 11, padding: '3px 8px' }}
-                            onClick={() => {
-                              const newProd = window.prompt(
-                                lang === 'mr' ? 'यादीत जोडण्यासाठी नवीन उत्पादनाचे नाव प्रविष्ट करा:' : 'Enter new product name to add to master dropdown:'
-                              );
-                              if (newProd && newProd.trim()) {
-                                void addProduct(newProd.trim());
-                                setMsg({
-                                  type: 'success',
-                                  text: (lang === 'mr' ? 'नवीन उत्पादन यादीत जोडले: ' : 'New product added: ') + newProd.trim()
-                                });
-                              }
-                            }}
+                            onClick={promptForProduct}
                           >
                             <FolderPlus size={12} /> {lang === 'mr' ? '+ नवीन वस्तू' : '+ New Item'}
                           </button>
@@ -754,9 +807,8 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                             value={row.product_name}
                             onChange={val => updateRow(idx, 'product_name', val)}
                             options={productList}
-                            onAddNewOption={newProd => {
-                              void addProduct(newProd);
-                            }}
+                            onAddNewOption={name => void addInvoiceProduct(name, row.id)}
+                            showAllOnOpen
                             lang={lang}
                           />
                         </td>
@@ -1005,23 +1057,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                       <span>{lang === 'mr' ? 'कागदपत्र / पावती स्कॅन / अपलोड' : 'Document Attachment / Scan'}</span>
                     </td>
                     <td className="excel-col-input">
-                      <input
-                        type="file"
-                        accept="image/*,.pdf"
-                        className="form-input"
-                        style={{ maxWidth: 320, padding: '3px 6px', fontSize: 12 }}
-                        onChange={e => {
-                          const file = e.target.files?.[0];
-                          if (file) setDocFile(file);
-                        }}
-                      />
-                    </td>
-                    <td className="excel-col-tools">
-                      {docFile || docPath ? (
-                        <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 600 }}>Attached: {docFile?.name || docPath.split('/').pop()}</span>
-                      ) : (
-                        <span style={{ fontSize: 11, color: '#94a3b8' }}>Optional image or PDF</span>
-                      )}
+                      {attachmentField}
                     </td>
                   </tr>
 
@@ -1084,7 +1120,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
               className="form-input"
               placeholder={lang === 'mr' ? 'ग्राहकाचे नाव प्रविष्ट करा' : 'Customer name'}
               value={customerName}
-              onChange={e => setCustomerName(e.target.value)}
+              onChange={e => changeCustomerName(e.target.value)}
               required
             />
           </div>
@@ -1101,20 +1137,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                 type="button"
                 className="btn btn-secondary btn-sm"
                 style={{ background: '#fff', color: '#1e40af', borderColor: '#93c5fd', fontWeight: 600 }}
-                onClick={() => {
-                  const newProd = window.prompt(
-                    lang === 'mr'
-                      ? 'यादीत जोडण्यासाठी नवीन उत्पादनाचे नाव प्रविष्ट करा:'
-                      : 'Enter new product name to add to master list:'
-                  );
-                  if (newProd && newProd.trim()) {
-                    void addProduct(newProd.trim());
-                    setMsg({
-                      type: 'success',
-                      text: (lang === 'mr' ? 'नवीन उत्पादन यादीत जोडले: ' : 'New product added to master dropdown: ') + newProd.trim()
-                    });
-                  }
-                }}
+                onClick={promptForProduct}
               >
                 <FolderPlus size={14} /> {lang === 'mr' ? 'नवीन वस्तू यादीत जोडा' : 'Add Custom Product'}
               </button>
@@ -1151,9 +1174,8 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                         value={row.product_name}
                         onChange={val => updateRow(idx, 'product_name', val)}
                         options={productList}
-                        onAddNewOption={newProd => {
-                          void addProduct(newProd);
-                        }}
+                        onAddNewOption={name => void addInvoiceProduct(name, row.id)}
+                        showAllOnOpen
                         lang={lang}
                       />
                     </td>
@@ -1228,7 +1250,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                         title="Save Row & Product"
                         onClick={() => {
                           if (row.product_name.trim()) {
-                            void addProduct(row.product_name.trim());
+                            void addInvoiceProduct(row.product_name.trim(), row.id);
                           }
                           updateRow(idx, 'isCustomText', false);
                         }}
@@ -1256,17 +1278,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
           <label style={{ fontSize: 13, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
             📷 {lang === 'mr' ? 'कागदपत्र / पावती स्कॅन करा किंवा अपलोड करा:' : 'Scan & Upload Attachment Document:'}
           </label>
-          <input
-            type="file"
-            accept="image/*,.pdf"
-            className="form-input"
-            style={{ width: 'auto', padding: '3px 6px', fontSize: 12 }}
-            onChange={e => {
-              const file = e.target.files?.[0];
-              if (file) setDocFile(file);
-            }}
-          />
-          {(docFile || docPath) && <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 600 }}>Attached: {docFile?.name || docPath.split('/').pop()}</span>}
+          {attachmentField}
         </div>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1433,9 +1445,7 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                       <td style={{ textAlign: 'right', fontWeight: 700, color: '#2563eb' }}>₹{totalVal.toFixed(2)}</td>
                       <td>
                         {row.doc_path ? (
-                          <a href={getFileUrl(row.doc_path)} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm" style={{ fontSize: 11, padding: '2px 6px' }}>
-                            📎 Doc
-                          </a>
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{attachmentControls(getFileUrl(row.doc_path), row.doc_path.split('/').pop() || 'document')}</div>
                         ) : (
                           <span style={{ fontSize: 11, color: '#94a3b8' }}>None</span>
                         )}
@@ -1446,9 +1456,6 @@ const ShopTaxInvoiceForm: React.FC<ShopTaxInvoiceFormProps> = () => {
                         </button>
                         <button className="btn btn-primary btn-sm" onClick={() => setSelectedInvoiceForPrint(row)} style={{ marginRight: 4, padding: '4px 8px', background: '#2563eb', borderColor: '#2563eb' }} title="Print Invoice">
                           <Printer size={13} /> {lang === 'mr' ? 'प्रिंट' : 'Print'}
-                        </button>
-                        <button className="btn btn-danger btn-sm" onClick={() => handleDelete(row.id)} style={{ padding: '4px 6px' }}>
-                          <Trash2 size={13} />
                         </button>
                       </td>
                     </tr>

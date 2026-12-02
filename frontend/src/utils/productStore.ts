@@ -1,8 +1,4 @@
 import { PESTICIDE_PRODUCT_LIST } from '../types';
-import { createPesticideProduct } from '../api/client';
-import { getMarathiItem, phoneticTransliterate } from './translator';
-
-const STORAGE_KEY = 'gardner_custom_pesticide_products';
 const INVENTORY_PRODUCTS_KEY = 'bgs_inventory_products_v2';
 const PURCHASES_KEY = 'bgs_inventory_purchases_v2';
 const SALES_KEY = 'bgs_inventory_sales_v2';
@@ -76,37 +72,6 @@ export const getStoredProducts = (): string[] => {
   const names = inv.map(p => p.name);
   const merged = Array.from(new Set([...names, ...PESTICIDE_PRODUCT_LIST]));
   return merged;
-};
-
-/**
- * Add product name string to master list
- */
-export const addStoredProduct = (newProduct: string, marathiName?: string): string[] => {
-  if (!newProduct || !newProduct.trim()) return getStoredProducts();
-  const trimmed = newProduct.trim();
-
-  const marathiVal = marathiName && marathiName.trim()
-    ? marathiName.trim()
-    : (getMarathiItem(trimmed) !== trimmed ? getMarathiItem(trimmed) : phoneticTransliterate(trimmed));
-
-  createPesticideProduct(trimmed, marathiVal).catch(() => {});
-
-  const currentInv = getInventoryProducts();
-  if (!currentInv.some(p => p.name.toLowerCase() === trimmed.toLowerCase())) {
-    addOrUpdateInventoryProduct({
-      id: 'p_' + Date.now(),
-      name: trimmed,
-      category: 'Insecticide',
-      batch_no: 'BAT-' + Date.now().toString().slice(-4),
-      expiry_date: '2027-12-31',
-      pack_size: '500 ml',
-      purchase_price: 180,
-      selling_price: 250,
-      current_stock: 20
-    });
-  }
-
-  return getStoredProducts();
 };
 
 // ─── Inventory Management Core Functions ────────────────────────────────────
