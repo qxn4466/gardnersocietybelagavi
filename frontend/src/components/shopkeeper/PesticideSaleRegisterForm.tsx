@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Printer, Save, Plus, Trash2, Edit, CheckCircle2, AlertCircle, Calendar, Search, FlaskConical, Languages, Loader2, Table, List } from 'lucide-react';
-import { createPesticideSale, updatePesticideSale, fetchPesticideSales, deletePesticideSale } from '../../api/client';
+import { Printer, Save, Plus, Edit, CheckCircle2, AlertCircle, Calendar, Search, FlaskConical, Languages, Loader2, Table, List } from 'lucide-react';
+import { createPesticideSale, updatePesticideSale, fetchPesticideSales } from '../../api/client';
 import type { PesticideSaleEntry, User } from '../../types';
 import { PESTICIDE_PRODUCT_LIST } from '../../types';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -175,16 +175,6 @@ const PesticideSaleRegisterForm: React.FC<PesticideSaleRegisterFormProps> = ({ u
       setMsg({ type: 'error', text: lang === 'mr' ? 'नोंद जतन करताना त्रुटी आली.' : 'Error saving pesticide sale entry.' });
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleDelete = async (id: number) => {
-    if (!window.confirm(lang === 'mr' ? 'तुम्हाला ही नोंद हटवायची आहे का?' : 'Are you sure you want to delete this entry?')) return;
-    try {
-      await deletePesticideSale(id);
-      loadHistory();
-    } catch {
-      // ignore
     }
   };
 
@@ -932,9 +922,6 @@ const PesticideSaleRegisterForm: React.FC<PesticideSaleRegisterFormProps> = ({ u
                                 <button className="btn btn-secondary btn-sm" onClick={() => handleEdit(row)} style={{ padding: '2px 5px', marginRight: 4, background: '#fef3c7', color: '#92400e' }} title="Edit">
                                   <Edit size={12} />
                                 </button>
-                                <button className="btn btn-danger btn-sm" onClick={() => handleDelete(row.id)} style={{ padding: '2px 5px' }} title="Delete">
-                                  <Trash2 size={12} />
-                                </button>
                               </td>
                             </tr>
                           );
@@ -1018,9 +1005,6 @@ const PesticideSaleRegisterForm: React.FC<PesticideSaleRegisterFormProps> = ({ u
                               <td style={{ padding: '6px 8px', border: '1px solid #f3e8ff', textAlign: 'center', whiteSpace: 'nowrap' }}>
                                 <button className="btn btn-secondary btn-sm" onClick={() => handleEdit(row)} style={{ padding: '2px 4px', marginRight: 2, background: '#fef3c7', color: '#92400e' }} title="Edit">
                                   <Edit size={12} />
-                                </button>
-                                <button className="btn btn-danger btn-sm" onClick={() => handleDelete(row.id)} style={{ padding: '2px 4px' }} title="Delete">
-                                  <Trash2 size={12} />
                                 </button>
                               </td>
                             </tr>
@@ -1163,9 +1147,6 @@ const PesticideSaleRegisterForm: React.FC<PesticideSaleRegisterFormProps> = ({ u
                         setShowPrintModal(true);
                       }} style={{ marginRight: 4, padding: '4px 8px', background: '#7c3aed', borderColor: '#7c3aed' }} title="Print Entry">
                         <Printer size={13} /> {lang === 'mr' ? 'प्रिंट' : 'Print'}
-                      </button>
-                      <button className="btn btn-danger btn-sm" onClick={() => handleDelete(row.id)}>
-                        <Trash2 size={12} />
                       </button>
                     </td>
                   </tr>
