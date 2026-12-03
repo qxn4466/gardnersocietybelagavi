@@ -105,7 +105,13 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
   };
 
   const days = register?.days ?? [];
-  const currentDay = days.find(day => day.date === today);
+  let currentDay = days.find(day => day.date === today);
+  if (!currentDay && startDateFilter < today && today < endDateFilter) {
+    const previousDay = [...days].reverse().find(day => day.date < today);
+    if (previousDay) {
+      currentDay = { date: today, opening: previousDay.closing, closing: previousDay.closing, received: '0', paid: '0', entries: [] };
+    }
+  }
   const displayDays = currentDay ? [currentDay, ...days.filter(day => day.date !== today)] : days;
   const search = searchTerm.toLowerCase();
   const matchingDays = displayDays.map(day => ({
@@ -124,6 +130,17 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
       receivedPaise += Math.round(Number(entry.received_amount || 0) * 100);
       paidPaise += Math.round(Number(entry.paid_amount || 0) * 100);
     }
+    const todaySummary = currentDay ? [
+      {
+        label: lang === 'mr' ? 'आजची अंतिम शिल्लक' : "Today's Closing Balance",
+        amount: currentDay.closing,
+        color: '#166534',
+      },
+      {
+        label: lang === 'mr' ? 'आजची निव्वळ व्यवहार रक्कम' : "Today's Net Transaction Amount",
+        amount: (Math.round(Number(currentDay.received) * 100) - Math.round(Number(currentDay.paid) * 100)) / 100,
+      },
+    ] : [];
     return (
       <tfoot>
         <tr style={{ background: '#eff6ff', fontWeight: 700, borderTop: '1px solid var(--border-subtle)' }}>
@@ -133,20 +150,28 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
           <td style={{ padding: 6, textAlign: 'right' }}>₹{formatAmount(receivedPaise / 100)}</td>
           <td style={{ padding: 6, textAlign: 'right' }}>₹{formatAmount(paidPaise / 100)}</td>
         </tr>
+        {todaySummary.map(({ label, amount, color }) => (
+          <tr key={label} style={{ background: '#eff6ff' }}>
+            <th scope="row" colSpan={4} style={{ padding: 6, textAlign: 'left', color, fontWeight: 700 }}>{label}</th>
+            <td style={{ padding: 6, textAlign: 'right', color, fontWeight: 700 }}>₹{formatAmount(amount)}</td>
+            <td />
+          </tr>
+        ))}
       </tfoot>
     );
   };
 
   const balanceRow = (day: CashScrollDay) => {
     const opening = day.date === today;
+    const fontWeight = opening ? 800 : 700;
     const label = opening
       ? (lang === 'mr' ? 'सुरुवातीची शिल्लक' : 'Opening Balance')
       : (lang === 'mr' ? 'अंतिम शिल्लक' : 'Closing Balance');
     return (
       <tr style={{ background: '#eff6ff', fontWeight: 700 }}>
         <td colSpan={3} style={{ padding: 6 }}>{day.date}</td>
-        <th scope="row" style={{ padding: 6, textAlign: 'left', color: '#166534', fontWeight: 700 }}>{label}</th>
-        <td style={{ padding: 6, textAlign: 'right', color: '#166534', fontWeight: 700 }}>₹{formatAmount(opening ? day.opening : day.closing)}</td>
+        <th scope="row" style={{ padding: 6, textAlign: 'left', color: '#166534', fontWeight }}>{label}</th>
+        <td style={{ padding: 6, textAlign: 'right', color: '#166534', fontWeight }}>₹{formatAmount(opening ? day.opening : day.closing)}</td>
         <td />
       </tr>
     );
