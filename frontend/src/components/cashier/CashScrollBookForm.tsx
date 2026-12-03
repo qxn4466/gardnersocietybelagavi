@@ -130,17 +130,6 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
       receivedPaise += Math.round(Number(entry.received_amount || 0) * 100);
       paidPaise += Math.round(Number(entry.paid_amount || 0) * 100);
     }
-    const todaySummary = currentDay ? [
-      {
-        label: lang === 'mr' ? 'आजची अंतिम शिल्लक' : "Today's Closing Balance",
-        amount: currentDay.closing,
-        color: '#166534',
-      },
-      {
-        label: lang === 'mr' ? 'आजची निव्वळ व्यवहार रक्कम' : "Today's Net Transaction Amount",
-        amount: (Math.round(Number(currentDay.received) * 100) - Math.round(Number(currentDay.paid) * 100)) / 100,
-      },
-    ] : [];
     return (
       <tfoot>
         <tr style={{ background: '#eff6ff', fontWeight: 700, borderTop: '1px solid var(--border-subtle)' }}>
@@ -150,13 +139,15 @@ const CashScrollBookForm: React.FC<CashScrollBookFormProps> = () => {
           <td style={{ padding: 6, textAlign: 'right' }}>₹{formatAmount(receivedPaise / 100)}</td>
           <td style={{ padding: 6, textAlign: 'right' }}>₹{formatAmount(paidPaise / 100)}</td>
         </tr>
-        {todaySummary.map(({ label, amount, color }) => (
-          <tr key={label} style={{ background: '#eff6ff' }}>
-            <th scope="row" colSpan={4} style={{ padding: 6, textAlign: 'left', color, fontWeight: 700 }}>{label}</th>
-            <td style={{ padding: 6, textAlign: 'right', color, fontWeight: 700 }}>₹{formatAmount(amount)}</td>
+        {currentDay && (
+          <tr style={{ background: '#eff6ff' }}>
+            <th scope="row" colSpan={4} style={{ padding: 6, textAlign: 'left', color: '#166534', fontWeight: 700 }}>
+              {lang === 'mr' ? 'आजची अंतिम शिल्लक' : "Today's Closing Balance"}
+            </th>
+            <td style={{ padding: 6, textAlign: 'right', color: '#166534', fontWeight: 700 }}>₹{formatAmount(currentDay.closing)}</td>
             <td />
           </tr>
-        ))}
+        )}
       </tfoot>
     );
   };
