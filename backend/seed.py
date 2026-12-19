@@ -85,7 +85,7 @@ OFFICE = {
 }
 
 
-def seed():
+def seed(*, include_sample_customers: bool = False):
     db = SessionLocal()
     try:
         # Office
@@ -144,7 +144,7 @@ def seed():
                 print(f"  ✓ Added user: {u['username']} ({u['role']})")
 
         # Initial Sample Customers
-        if db.query(Customer).count() == 0:
+        if include_sample_customers and db.query(Customer).count() == 0:
             default_customers = [
                 {
                     "customer_id": "1000000001",
@@ -202,4 +202,4 @@ def seed():
 
 
 if __name__ == "__main__":
-    seed()
+    seed(include_sample_customers=True)
