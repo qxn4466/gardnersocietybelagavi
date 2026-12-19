@@ -1576,6 +1576,43 @@ body {
   }
 }
 
+@media screen {
+  .credit-entry-details,
+  .pesticide-register-filters {
+    max-width: 960px;
+  }
+
+  .credit-entry-details input {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .compact-period-records .data-table th,
+  .compact-period-records .data-table td,
+  .pesticide-register-table .table th,
+  .pesticide-register-table .table td {
+    padding: 6px;
+    overflow-wrap: anywhere;
+  }
+
+  .pesticide-register-table .table th,
+  .pesticide-register-table .table td,
+  .pesticide-register-table .badge {
+    white-space: normal !important;
+  }
+
+  .compact-period-records td button,
+  .pesticide-register-table td .btn {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pesticide-register-table td:last-child .btn {
+    margin: 2px !important;
+  }
+}
+
 @media screen and (max-width: 600px) {
   .excel-form-table-wrapper {
     /* Leave room for labels, fields and validation in spreadsheet mode. */

@@ -869,7 +869,7 @@ loadDraftIntoForm(t);
   };
 
   // ─────────────────────────────────────────────────────────────────────────
-  const colGrid = '1fr 140px 100px 40px';
+  const colGrid = 'minmax(0, 1fr) minmax(64px, 14%) minmax(48px, 10%) 34px';
 
   const AttachmentPicker = () => (
     <div className="form-group" style={{ gridColumn: '1 / -1' }}>
@@ -1785,7 +1785,7 @@ loadDraftIntoForm(t);
               )}
 
               {/* ── 2. Particulars Grid ── */}
-              <div style={{ marginTop: 24, width: '100%' }}>
+              <div className="credit-entry-details" style={{ marginTop: 24, width: '100%' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                   <label className="form-label" style={{ margin: 0 }}>
                     {lang === 'mr' ? 'तपशील' : 'Particulars'} <span className="required">*</span>
@@ -1938,7 +1938,7 @@ loadDraftIntoForm(t);
               </div>
 
               {/* ── 5. Received Amount in Words (auto) ── */}
-              <div style={{ marginTop: 16, width: '100%' }}>
+              <div className="credit-entry-details" style={{ marginTop: 16, width: '100%' }}>
                 <label className="form-label">{lang === 'mr' ? 'रक्कम (अक्षरी)' : 'Received Amount (in Words)'}</label>
                 <div style={{
                   padding: '12px 16px',
@@ -1966,7 +1966,7 @@ loadDraftIntoForm(t);
               </div>
 
               {/* ── Bill Footer ── */}
-              <div className="bill-footer" style={{ marginTop: 24, width: '100%' }}>
+              <div className="bill-footer credit-entry-details" style={{ marginTop: 24, width: '100%' }}>
                 <div className="signature-block">
                   <div className="signature-line" />
                   <div className="signature-label">{lang === 'mr' ? 'खातेधारकाची स्वाक्षरी' : 'Signature of Account Holder'}</div>
@@ -2512,7 +2512,7 @@ loadDraftIntoForm(t);
             </div>
 
             {/* Table of Period Records */}
-            <div className="table-wrapper">
+            <div className="table-wrapper compact-period-records">
               {hLoading ? (
                 <div className="loading-overlay">
                   <span className="spinner" /> {lang === 'mr' ? 'कालावधीच्या नोंदी लोड होत आहेत…' : 'Loading period records…'}
@@ -2619,7 +2619,7 @@ loadDraftIntoForm(t);
                           </td>
                           <td>{txn.created_by_user_id ? txn.created_by : '—'}</td>
                           <td>
-                            <div style={{ display: 'flex', gap: 6 }}>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                               <button
                                 type="button"
                                 onClick={() => setPrintingTxn(txn)}

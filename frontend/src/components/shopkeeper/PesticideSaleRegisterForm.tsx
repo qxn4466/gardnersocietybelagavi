@@ -795,9 +795,9 @@ const PesticideSaleRegisterForm: React.FC<PesticideSaleRegisterFormProps> = ({ u
       </form>
 
       {/* Date Range Filter Bar & Search Input Bar */}
-      <div style={{ marginBottom: 20 }}>
+      <div className="pesticide-register-filters" style={{ marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 16, background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <Calendar size={16} color="#7c3aed" />
             <label style={{ fontSize: 13, fontWeight: 600 }}>{lang === 'mr' ? 'कालावधी / संपूर्ण महिना:' : 'Filter Month / Date Range:'}</label>
             <input type="date" className="form-input" style={{ width: 'auto', padding: '4px 8px', fontSize: 13 }} value={startDate} onChange={e => setStartDate(e.target.value)} />
@@ -881,19 +881,19 @@ const PesticideSaleRegisterForm: React.FC<PesticideSaleRegisterFormProps> = ({ u
 
               {/* VIEW A: VERTICAL REGISTER VIEW (Clean, Row-by-Row Alignment) */}
               {matrixViewMode === 'vertical' && (
-                <div className="table-responsive" style={{ overflowX: 'auto' }}>
+                <div className="table-responsive pesticide-register-table">
                   <table className="table" style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
                     <thead>
                       <tr style={{ background: '#f5f3ff', borderBottom: '2px solid #d8b4fe' }}>
                         <th style={{ width: 40, padding: '8px 6px', textAlign: 'center' }}>#</th>
-                        <th style={{ width: 100, padding: '8px 6px', textAlign: 'left' }}>{lang === 'mr' ? 'दिनांक' : 'Date'}</th>
-                        <th style={{ minWidth: 160, padding: '8px 6px', textAlign: 'left' }}>{lang === 'mr' ? 'ग्राहक नाव' : 'Customer Name'}</th>
-                        <th style={{ minWidth: 180, padding: '8px 6px', textAlign: 'left' }}>{lang === 'mr' ? 'कीटकनाशक उत्पादन' : 'Product Name'}</th>
-                        <th style={{ width: 110, padding: '8px 6px', textAlign: 'left' }}>{lang === 'mr' ? 'बॅच / CIB क्र.' : 'Batch / CIB'}</th>
-                        <th style={{ width: 80, padding: '8px 6px', textAlign: 'center' }}>{lang === 'mr' ? 'प्रमाण' : 'Qty'}</th>
-                        <th style={{ width: 90, padding: '8px 6px', textAlign: 'right' }}>{lang === 'mr' ? 'दर ₹' : 'Rate (₹)'}</th>
-                        <th style={{ width: 110, padding: '8px 6px', textAlign: 'right', color: '#7c3aed' }}>{lang === 'mr' ? 'एकूण रक्कम ₹' : 'Total (₹)'}</th>
-                        <th style={{ width: 80, padding: '8px 6px', textAlign: 'center' }}>{lang === 'mr' ? 'कृती' : 'Action'}</th>
+                        <th style={{ padding: '8px 6px', textAlign: 'left' }}>{lang === 'mr' ? 'दिनांक' : 'Date'}</th>
+                        <th style={{ padding: '8px 6px', textAlign: 'left' }}>{lang === 'mr' ? 'ग्राहक नाव' : 'Customer Name'}</th>
+                        <th style={{ padding: '8px 6px', textAlign: 'left' }}>{lang === 'mr' ? 'कीटकनाशक उत्पादन' : 'Product Name'}</th>
+                        <th style={{ padding: '8px 6px', textAlign: 'left' }}>{lang === 'mr' ? 'बॅच / CIB क्र.' : 'Batch / CIB'}</th>
+                        <th style={{ padding: '8px 6px', textAlign: 'center' }}>{lang === 'mr' ? 'प्रमाण' : 'Qty'}</th>
+                        <th style={{ padding: '8px 6px', textAlign: 'right' }}>{lang === 'mr' ? 'दर ₹' : 'Rate (₹)'}</th>
+                        <th style={{ padding: '8px 6px', textAlign: 'right', color: '#7c3aed' }}>{lang === 'mr' ? 'एकूण रक्कम ₹' : 'Total (₹)'}</th>
+                        <th style={{ padding: '8px 6px', textAlign: 'center' }}>{lang === 'mr' ? 'कृती' : 'Action'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -951,20 +951,20 @@ const PesticideSaleRegisterForm: React.FC<PesticideSaleRegisterFormProps> = ({ u
 
               {/* VIEW B: COLUMN-WISE REGISTER MATRIX (Dynamic Product Columns) */}
               {matrixViewMode === 'matrix' && (
-                <div className="table-responsive" style={{ overflowX: 'auto' }}>
+                <div className="table-responsive pesticide-register-table">
                   <table className="table" style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
                     <thead>
                       <tr style={{ background: '#f3e8ff', borderBottom: '2px solid #d8b4fe' }}>
-                        <th style={{ padding: '8px 6px', border: '1px solid #e9d5ff', textAlign: 'left', minWidth: 90 }}>Date</th>
-                        <th style={{ padding: '8px 6px', border: '1px solid #e9d5ff', textAlign: 'left', minWidth: 140 }}>Customer / Ref</th>
+                        <th style={{ padding: '8px 6px', border: '1px solid #e9d5ff', textAlign: 'left' }}>Date</th>
+                        <th style={{ padding: '8px 6px', border: '1px solid #e9d5ff', textAlign: 'left' }}>Customer / Ref</th>
                         {itemColumns.map(col => (
-                          <th key={col} style={{ padding: '8px 6px', border: '1px solid #e9d5ff', textAlign: 'center', minWidth: 140, color: '#6b21a8' }}>
+                          <th key={col} style={{ padding: '8px 6px', border: '1px solid #e9d5ff', textAlign: 'center', color: '#6b21a8' }}>
                             <div>{col}</div>
                             <div style={{ fontSize: 10, color: '#64748b', fontWeight: 400 }}>Qty @ Rate = Total ₹</div>
                           </th>
                         ))}
-                        <th style={{ padding: '8px 6px', border: '1px solid #e9d5ff', textAlign: 'right', minWidth: 110, color: '#7c3aed' }}>Row Total (₹)</th>
-                        <th style={{ padding: '8px 6px', border: '1px solid #e9d5ff', textAlign: 'center', minWidth: 80 }}>Action</th>
+                        <th style={{ padding: '8px 6px', border: '1px solid #e9d5ff', textAlign: 'right', color: '#7c3aed' }}>Row Total (₹)</th>
+                        <th style={{ padding: '8px 6px', border: '1px solid #e9d5ff', textAlign: 'center' }}>Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1083,20 +1083,20 @@ const PesticideSaleRegisterForm: React.FC<PesticideSaleRegisterFormProps> = ({ u
       <h4 style={{ fontSize: 14, fontWeight: 700, marginBottom: 10, color: 'var(--text-primary)' }}>
         {lang === 'mr' ? 'दैनंदिन हस्ते व ऑटो नोंदवही (Detailed Transactions Log)' : 'Detailed Transactions Log'}
       </h4>
-      <div className="table-responsive" style={{ overflowX: 'auto' }}>
+      <div className="table-responsive pesticide-register-table">
         <table className="table" style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ background: '#faf5ff', borderBottom: '2px solid #d8b4fe' }}>
-              <th style={{ textAlign: 'left', padding: '8px 6px', width: 95 }}>Date</th>
-              <th style={{ textAlign: 'left', padding: '8px 6px', width: 140 }}>Customer Name</th>
-              <th style={{ textAlign: 'left', padding: '8px 6px', width: 150 }}>Product Name</th>
-              <th style={{ textAlign: 'center', padding: '8px 6px', width: 85 }}>Pack Size</th>
-              <th style={{ textAlign: 'left', padding: '8px 6px', width: 130 }}>Batch / Source Ref</th>
-              <th style={{ textAlign: 'right', padding: '8px 6px', width: 55 }}>Qty</th>
-              <th style={{ textAlign: 'right', padding: '8px 6px', width: 80 }}>Rate (₹)</th>
-              <th style={{ textAlign: 'right', padding: '8px 6px', width: 100, color: '#7c3aed' }}>Amount (₹)</th>
-              <th style={{ textAlign: 'center', padding: '8px 6px', width: 75 }}>Doc</th>
-              <th style={{ textAlign: 'center', padding: '8px 6px', width: 120 }}>Action</th>
+              <th style={{ textAlign: 'left', padding: '8px 6px' }}>Date</th>
+              <th style={{ textAlign: 'left', padding: '8px 6px' }}>Customer Name</th>
+              <th style={{ textAlign: 'left', padding: '8px 6px' }}>Product Name</th>
+              <th style={{ textAlign: 'center', padding: '8px 6px' }}>Pack Size</th>
+              <th style={{ textAlign: 'left', padding: '8px 6px' }}>Batch / Source Ref</th>
+              <th style={{ textAlign: 'right', padding: '8px 6px' }}>Qty</th>
+              <th style={{ textAlign: 'right', padding: '8px 6px' }}>Rate (₹)</th>
+              <th style={{ textAlign: 'right', padding: '8px 6px', color: '#7c3aed' }}>Amount (₹)</th>
+              <th style={{ textAlign: 'center', padding: '8px 6px' }}>Doc</th>
+              <th style={{ textAlign: 'center', padding: '8px 6px' }}>Action</th>
             </tr>
           </thead>
           <tbody>
@@ -1139,7 +1139,7 @@ const PesticideSaleRegisterForm: React.FC<PesticideSaleRegisterFormProps> = ({ u
                         <span style={{ fontSize: 11, color: '#94a3b8' }}>None</span>
                       )}
                     </td>
-                    <td style={{ textAlign: 'center', padding: '8px 6px', whiteSpace: 'nowrap' }}>
+                    <td style={{ textAlign: 'center', padding: '8px 6px', whiteSpace: 'normal' }}>
                       <button className="btn btn-secondary btn-sm" onClick={() => handleEdit(row)} style={{ marginRight: 4, padding: '4px 6px', background: '#fef3c7', color: '#92400e', borderColor: '#fde68a' }} title="Edit Entry">
                         <Edit size={13} /> {lang === 'mr' ? 'संपादित' : 'Edit'}
                       </button>
@@ -1157,7 +1157,7 @@ const PesticideSaleRegisterForm: React.FC<PesticideSaleRegisterFormProps> = ({ u
           {filteredHistory.length > 0 && (
             <tfoot>
               <tr style={{ background: '#faf5ff', fontWeight: 700 }}>
-                <td colSpan={6} style={{ textAlign: 'right' }}>Grand Total Pesticide Sales:</td>
+                <td colSpan={7} style={{ textAlign: 'right' }}>Grand Total Pesticide Sales:</td>
                 <td style={{ textAlign: 'right', color: '#7c3aed', fontSize: 14 }}>₹{grandTotalAmount.toFixed(2)}</td>
                 <td colSpan={2}></td>
               </tr>

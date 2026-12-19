@@ -18,7 +18,7 @@ const MeetingNoticePage: React.FC<MeetingNoticePageProps> = ({ user, onLogout, o
         onLogout={onLogout}
         onToggleMobileMenu={onToggleMobileMenu}
       />
-      <div className="content-area" style={{ padding: '20px' }}>
+      <div className="page-content">
         <MeetingNoticeForm user={user} />
       </div>
     </div>
