@@ -1353,10 +1353,6 @@ body {
     padding: 0 6px !important;
   }
 
-  .data-table {
-    min-width: 650px !important;
-  }
-
   /* 3-Document Upload Grid & Form Name Grids Responsiveness */
   div[style*="gridTemplateColumns: '1fr 1fr 1fr'"],
   div[style*="grid-template-columns: 1fr 1fr 1fr"],
@@ -1490,66 +1486,108 @@ body {
   background-color: #fafbfc;
 }
 
-/* Compact workspace for 12–14 inch displays: keep form fields in view instead
-   of reserving a wide validation column that forces horizontal scrolling. */
-@media (max-width: 1280px) {
-  .page-content {
-    padding: 18px 20px 88px !important;
+/* Keep data-entry forms compact while giving registers the full workspace. */
+@media screen {
+  .app-layout {
+    width: 100%;
   }
 
-  .card-body {
-    padding: 16px;
+  .main-content,
+  .page-container,
+  .page-content,
+  .card {
+    min-width: 0;
   }
 
-  .excel-form-container {
-    margin-bottom: 16px;
-  }
-
-  .excel-toolbar {
-    padding: 8px 10px;
-    gap: 6px;
+  .tab-navigation {
     flex-wrap: wrap;
   }
 
-  .excel-form-table-wrapper {
-    overflow-x: visible;
+  .app-header > :first-child {
+    min-width: 0;
+  }
+
+  .header-right {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .excel-form-container {
+    max-width: 960px;
+  }
+
+  .excel-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .excel-form-table {
     min-width: 0;
     table-layout: fixed;
-    font-size: 12px;
   }
 
   .excel-form-table th,
   .excel-form-table td {
     padding: 6px 8px;
+    overflow-wrap: anywhere;
   }
 
-  .excel-form-table th:nth-child(4),
-  .excel-form-table td:nth-child(4) {
-    display: none;
+  .excel-form-table thead th:first-child {
+    width: 40px !important;
   }
 
-  .excel-form-table th:nth-child(2),
-  .excel-form-table td:nth-child(2),
-  .excel-col-label,
-  .field-label {
-    width: 180px !important;
+  .excel-form-table thead th:nth-child(2),
+  .excel-col-label {
+    width: 23% !important;
+  }
+
+  .excel-form-table thead th:nth-child(4),
+  .excel-col-tools {
+    width: 23% !important;
   }
 
   .excel-col-input .form-input,
   .excel-col-input .form-select {
-    max-width: none;
     min-width: 0;
-    width: 100%;
+    max-width: 100%;
   }
 
-  .excel-form-table th:first-child,
-  .excel-form-table td:first-child,
-  .excel-row-idx,
-  .row-num {
-    width: 34px !important;
+  .excel-form-table .btn,
+  .tab-navigation .tab-button {
+    white-space: normal;
+    max-width: 100%;
+  }
+
+  .table-responsive,
+  .table-wrapper {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .data-table {
+    min-width: 0;
+  }
+
+  .data-table th,
+  .data-table td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media screen and (max-width: 600px) {
+  .excel-form-table-wrapper {
+    /* Leave room for labels, fields and validation in spreadsheet mode. */
+    overflow-x: auto;
+  }
+
+  .excel-form-table {
+    min-width: 480px;
+  }
+
+  .page-container .header-right {
+    justify-content: flex-start !important;
   }
 }
 
